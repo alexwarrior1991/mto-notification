@@ -1806,7 +1806,7 @@ class BusinessLayerTest {
             engine.evaluate(lineOf(track), track.payload());
             ActivityEventDraft whole = draftOf(fixture("contracts/mto-production/milestone-reached-package.json"));
             engine.evaluate(lineOf(whole), whole.payload());
-            assertEquals(List.of("production-milestone-reached", "production-milestone-reached"),
+            assertEquals(List.of("production-milestone-reached-track", "production-milestone-reached-package"),
                     created.stream().map(NotificationFactory.NotificationDraft::ruleKey).toList());
             assertEquals("Hormigonado de macizo al 100 % en la via 52", created.getFirst().title());
             assertEquals("/produccion/vias/52", created.getFirst().link());

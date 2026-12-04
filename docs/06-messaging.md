@@ -180,7 +180,8 @@ Del `values` se guarda todo. Un parte rechazado es `WARNING`; lo demás, `INFO`.
 
 Sus reglas: `production-report-submitted` (a `mto-production-manager`, que lo aprueba o lo rechaza),
 `production-report-rejected` (al jefe del equipo, `USER:` con `payload.leader?.username`: ha vuelto a
-borrador) y `production-milestone-reached` (a `mto-production-manager`, con el enlace a la vía o al panel).
+borrador) y `production-milestone-reached-track` y `-package` (a `mto-production-manager`, con el enlace a la vía o al panel:
+dos reglas y no una con el enlace calculado, para que cada enlace sea una ruta comprobable).
 Un parte aprobado se registra y no avisa a nadie. Los enlaces son rutas de las dos aplicaciones web:
 `/produccion/partes/{id}`, `/produccion/vias/{trackId}` y `/produccion`.
 
