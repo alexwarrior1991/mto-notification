@@ -565,6 +565,36 @@ rules:
 
   # --- El propio servicio -------------------------------------------------------------------------
 
+  # --- mto-production: el avance de la obra ---------------------------------------------------------
+  # Un parte enviado espera a quien supervisa: se aprueba o se rechaza desde su ficha.
+  - key: production-report-submitted
+    event: production.daily-report.submitted
+    audiences: [PROFILE:mto-production-manager]
+    channels: [inbox]
+    title: "Parte #{payload.code} enviado por #{payload.team?.code ?: 'un equipo'}"
+    body: "#{event.actorUsername ?: 'Un proceso'} ha enviado el parte #{payload.code} del #{payload.reportDate} (#{payload.shift == 'NIGHT' ? 'noche' : 'dia'}) del equipo #{payload.team?.code}#{payload.team?.name != null ? ' ' + payload.team?.name : ''}: #{payload.entries} lineas de avance, #{payload.people} personas#{payload.incidents != null ? '. Incidencias: ' + payload.incidents : ''}. Pendiente de aprobar."
+    link: "/produccion/partes/#{event.subjectId}"
+
+  # Rechazado vuelve a borrador: se avisa al jefe del equipo, para que lo corrija y lo vuelva a enviar. Un
+  # equipo cuyo jefe no tiene usuario no tiene a quien avisar.
+  - key: production-report-rejected
+    event: production.daily-report.rejected
+    when: "payload.leader?.username != null"
+    audiences: ["USER:#{payload.leader?.username}"]
+    channels: [inbox]
+    title: "Parte #{payload.code} rechazado"
+    body: "#{event.actorUsername ?: 'Un proceso'} ha rechazado el parte #{payload.code} del #{payload.reportDate} del equipo #{payload.team?.code}: #{payload.rejectionReason}. Ha vuelto a borrador: corrigelo y vuelve a enviarlo."
+    link: "/produccion/partes/#{event.subjectId}"
+
+  # Una actividad que llega al 100 % en una via o en un paquete. Se publica una vez por hito.
+  - key: production-milestone-reached
+    event: production.milestone.reached
+    audiences: [PROFILE:mto-production-manager]
+    channels: [inbox]
+    title: "#{payload.activity?.name ?: 'Una actividad'} al 100 % en #{payload.scope == 'TRACK' ? 'la via ' + payload.trackId : 'el paquete ' + payload.executionPackageId}"
+    body: "Con el parte #{payload.reportCode} del #{payload.reportDate}, #{payload.activity?.name ?: 'la actividad'} queda terminada en #{payload.scope == 'TRACK' ? 'la via ' + payload.trackId : 'el paquete de ejecucion ' + payload.executionPackageId}."
+    link: "#{payload.scope == 'TRACK' ? '/produccion/vias/' + payload.trackId : '/produccion'}"
+
   - key: system-source-stalled
     event: system.source.stalled
     severity: WARNING

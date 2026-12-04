@@ -69,6 +69,15 @@ public final class SourceRabbitMqNames {
     public static final String RESOURCES_DEAD_LETTER_QUEUE = RESOURCES_QUEUE + ".dlq";
     public static final String RESOURCES_DEAD_LETTER_ROUTING_KEY = RESOURCES_QUEUE + ".dlq";
 
+    /** Lo que mto-production cuenta del avance de la obra: los partes diarios y los hitos alcanzados. */
+    public static final String PRODUCTION_SOURCE = "production";
+    public static final String PRODUCTION_EXCHANGE = "mto.production.exchange";
+    public static final String PRODUCTION_ROUTING_PATTERN = "mto.production.#";
+    public static final String PRODUCTION_QUEUE = "mto.notification.production.queue";
+    public static final String PRODUCTION_DEAD_LETTER_EXCHANGE = PRODUCTION_QUEUE + ".dlx";
+    public static final String PRODUCTION_DEAD_LETTER_QUEUE = PRODUCTION_QUEUE + ".dlq";
+    public static final String PRODUCTION_DEAD_LETTER_ROUTING_KEY = PRODUCTION_QUEUE + ".dlq";
+
     public static final String ARG_DEAD_LETTER_EXCHANGE = "x-dead-letter-exchange";
     public static final String ARG_DEAD_LETTER_ROUTING_KEY = "x-dead-letter-routing-key";
 

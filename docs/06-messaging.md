@@ -21,7 +21,7 @@ arranca sin broker. La firma se comprueba sobre los bytes recibidos antes de nad
 (`app.messaging.signature.mode`: `DISABLED`, `OPTIONAL`, `REQUIRED`; el secreto es el mismo que en
 `mto-configuration`).
 
-**Clásicas o quorum.** `app.rabbitmq.queues.type` (`ConsumerQueueProperties`) lo dice para las siete
+**Clásicas o quorum.** `app.rabbitmq.queues.type` (`ConsumerQueueProperties`) lo dice para las ocho
 colas y sus DLQ a la vez: `classic` por defecto y en local (un solo nodo), `quorum` donde RabbitMQ
 corre en clúster, como en OpenShift (`APP_RABBITMQ_QUEUES_TYPE=quorum`), para que una cola sobreviva a
 la caída de un nodo. Con `classic` cada cola se declara exactamente como antes, sin `x-queue-type`:
@@ -167,6 +167,22 @@ cerrada a la fuerza con equipos aún en la vía es `WARNING`; lo demás, `INFO`.
 responsable a los equipos, los cambios de ventana, los `EventResult` y las tareas que empiezan y
 acaban no se publican: de las tareas ya cuenta `mto-maintenance`, y lo demás es del canal en
 directo. Un evento de ese exchange que este servicio aún no conoce se registra igualmente.
+
+### `mto-production`
+
+`ProductionSourceAdapter` escucha `mto.production.#` (`docs/06-messaging.md` de `mto-production`): un parte
+diario de un equipo de construcción `submitted`, `approved` o `rejected` (`daily-report`), y una actividad
+que llega al 100 % en una vía o en un paquete de ejecución (`milestone.reached`, que el productor publica una
+sola vez por hito), con la categoría `PRODUCTION` (`V6`). El actor es el del token de la petición y la
+correlación, su `X-Correlation-Id`. El sujeto es el parte por su id, con su código (`PR-000042`), o el hito por
+su clave, con su actividad y dónde se alcanzó (`FOUNDATION_CONCRETE via 52`, `CONTACT_WIRE_STRINGING EP 5`).
+Del `values` se guarda todo. Un parte rechazado es `WARNING`; lo demás, `INFO`.
+
+Sus reglas: `production-report-submitted` (a `mto-production-manager`, que lo aprueba o lo rechaza),
+`production-report-rejected` (al jefe del equipo, `USER:` con `payload.leader?.username`: ha vuelto a
+borrador) y `production-milestone-reached` (a `mto-production-manager`, con el enlace a la vía o al panel).
+Un parte aprobado se registra y no avisa a nadie. Los enlaces son rutas de las dos aplicaciones web:
+`/produccion/partes/{id}`, `/produccion/vias/{trackId}` y `/produccion`.
 
 ### `mto-resources`
 

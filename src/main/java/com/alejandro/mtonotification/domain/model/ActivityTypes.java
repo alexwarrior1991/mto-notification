@@ -130,6 +130,12 @@ public final class ActivityTypes {
     public static final String RESOURCES_CALIBRATION_EXPIRING = "resources.calibration.expiring";
     public static final String RESOURCES_CALIBRATION_EXPIRED = "resources.calibration.expired";
 
+    // --- PRODUCTION (mto-production) ---
+    public static final String PRODUCTION_DAILY_REPORT_SUBMITTED = "production.daily-report.submitted";
+    public static final String PRODUCTION_DAILY_REPORT_APPROVED = "production.daily-report.approved";
+    public static final String PRODUCTION_DAILY_REPORT_REJECTED = "production.daily-report.rejected";
+    public static final String PRODUCTION_MILESTONE_REACHED = "production.milestone.reached";
+
     // --- SYSTEM (este servicio) ---
     public static final String SYSTEM_BROADCAST = "system.broadcast";
     public static final String SYSTEM_TEST_EMAIL = "system.test-email";
@@ -226,6 +232,8 @@ public final class ActivityTypes {
                 RESOURCES_QUALIFICATION_EXPIRING, RESOURCES_QUALIFICATION_EXPIRED,
                 RESOURCES_VEHICLE_DOCUMENT_EXPIRING, RESOURCES_VEHICLE_DOCUMENT_EXPIRED,
                 RESOURCES_CALIBRATION_EXPIRING, RESOURCES_CALIBRATION_EXPIRED,
+                PRODUCTION_DAILY_REPORT_SUBMITTED, PRODUCTION_DAILY_REPORT_APPROVED, PRODUCTION_DAILY_REPORT_REJECTED,
+                PRODUCTION_MILESTONE_REACHED,
                 SYSTEM_BROADCAST, SYSTEM_TEST_EMAIL, SYSTEM_SOURCE_STALLED, SYSTEM_DELIVERY_DEAD}) {
             types.put(type, ActivityCategory.ofType(type));
         }

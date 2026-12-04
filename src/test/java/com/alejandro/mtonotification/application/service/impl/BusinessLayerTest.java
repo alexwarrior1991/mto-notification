@@ -1718,6 +1718,120 @@ class BusinessLayerTest {
     }
 
     // ---------------------------------------------------------------------------------------
+    // Fuente mto-production
+    // ---------------------------------------------------------------------------------------
+
+    @Nested
+    class Production {
+
+        private final ActivityIngestor ingestor = mock(ActivityIngestor.class);
+        private final ProductionSourceAdapter adapter = new ProductionSourceAdapter(ingestor);
+        private final SourceEventContext context = new SourceEventContext("production", null, "mto.production.daily-report.submitted");
+
+        /** El ejemplo que versiona mto-production: el parte por su codigo, con quien lo envio y todo su values. */
+        @Test
+        void theSubmittedReportExampleBecomesALineAboutTheReportWithWhoSentIt() {
+            when(ingestor.ingest(any())).thenReturn(Optional.empty());
+
+            adapter.handle(fixture("contracts/mto-production/daily-report-submitted.json"), context);
+
+            ActivityEventDraft draft = ingested(ingestor);
+            assertEquals(ActivityTypes.PRODUCTION_DAILY_REPORT_SUBMITTED, draft.type());
+            assertEquals(ActivityCategory.PRODUCTION, ActivityCategory.ofType(draft.type()));
+            assertEquals(ActivitySeverity.INFO, draft.severity());
+            assertEquals("mto-production", draft.sourceService());
+            assertEquals(Subject.of("daily-report", "e0000000-0000-4000-8000-000000000042", "PR-000042"), draft.subject());
+            assertEquals("produccion.encargado", draft.actor().username());
+            assertEquals("submitted", draft.payload().get("eventName"));
+            assertEquals("C-01", ((Map<?, ?>) draft.payload().get("team")).get("code"));
+            assertFalse(draft.payload().containsKey("rejectionReason"), "lo que llega a null no se guarda");
+        }
+
+        /** Un parte rechazado es un WARNING: el equipo tiene que corregirlo. Un hito se nombra por su actividad y donde se alcanzo. */
+        @Test
+        void aRejectedReportIsAWarningAndAMilestoneIsNamedAfterItsActivityAndWhere() {
+            when(ingestor.ingest(any())).thenReturn(Optional.empty());
+
+            assertEquals(ActivitySeverity.WARNING, draftOf(fixture("contracts/mto-production/daily-report-rejected.json")).severity());
+            assertEquals(ActivitySeverity.INFO, draftOf(fixture("contracts/mto-production/daily-report-approved.json")).severity());
+            ActivityEventDraft track = draftOf(fixture("contracts/mto-production/milestone-reached-track.json"));
+            assertEquals(ActivityTypes.PRODUCTION_MILESTONE_REACHED, track.type());
+            assertEquals(Subject.of("milestone", "track-52-FOUNDATION_CONCRETE", "FOUNDATION_CONCRETE via 52"), track.subject());
+            assertEquals("CONTACT_WIRE_STRINGING EP 5",
+                    draftOf(fixture("contracts/mto-production/milestone-reached-package.json")).subject().label());
+        }
+
+        /**
+         * Las reglas de produccion, con los ejemplos del productor pasando por el motor real: un parte enviado
+         * avisa a quien supervisa, uno rechazado al jefe de su equipo, uno aprobado a nadie, y un hito a quien
+         * supervisa con el enlace a la via o al panel.
+         */
+        @Test
+        void theShippedProductionRulesTellTheManagerAndTheLeaderOfTheTeam() {
+            List<NotificationFactory.NotificationDraft> created = new ArrayList<>();
+            NotificationFactory factory = draft -> {
+                created.add(draft);
+                return Notification.builder().build();
+            };
+            ThrottleGate throttle = mock(ThrottleGate.class);
+            when(throttle.tryAcquire(anyString(), anyString(), any())).thenReturn(true);
+            RuleEngineImpl engine = new RuleEngineImpl(new YamlRuleRepository(new ClassPathResource("notification-rules.yml"), Map.of()),
+                    new RuleExpressionEvaluator(), throttle, factory);
+
+            ActivityEventDraft submitted = draftOf(fixture("contracts/mto-production/daily-report-submitted.json"));
+            engine.evaluate(lineOf(submitted), submitted.payload());
+            assertEquals(List.of("production-report-submitted"), created.stream().map(NotificationFactory.NotificationDraft::ruleKey).toList());
+            assertEquals(List.of(Audience.profile("mto-production-manager")), created.getFirst().audiences());
+            assertEquals(List.of("inbox"), created.getFirst().channels());
+            assertEquals("Parte PR-000042 enviado por C-01", created.getFirst().title());
+            assertTrue(created.getFirst().body().startsWith("produccion.encargado ha enviado el parte PR-000042 del 2026-12-03 (noche) del equipo C-01 "
+                    + "Construccion 1: 12 lineas de avance, 5 personas"), created.getFirst().body());
+            assertEquals("/produccion/partes/e0000000-0000-4000-8000-000000000042", created.getFirst().link());
+
+            created.clear();
+            ActivityEventDraft rejected = draftOf(fixture("contracts/mto-production/daily-report-rejected.json"));
+            engine.evaluate(lineOf(rejected), rejected.payload());
+            assertEquals(List.of("production-report-rejected"), created.stream().map(NotificationFactory.NotificationDraft::ruleKey).toList());
+            assertEquals(List.of(Audience.user("construccion.jefe")), created.getFirst().audiences(), "al jefe del equipo, que lo corrige");
+            assertEquals(ActivitySeverity.WARNING, created.getFirst().severity());
+            assertTrue(created.getFirst().body().contains("Faltan los macizos del poste 68-2.05 al 68-2.11"), created.getFirst().body());
+            assertEquals("/produccion/partes/e0000000-0000-4000-8000-000000000042", created.getFirst().link());
+
+            created.clear();
+            ActivityEventDraft approved = draftOf(fixture("contracts/mto-production/daily-report-approved.json"));
+            engine.evaluate(lineOf(approved), approved.payload());
+            assertTrue(created.isEmpty(), "aprobar no avisa a nadie: es lo esperado");
+
+            ActivityEventDraft track = draftOf(fixture("contracts/mto-production/milestone-reached-track.json"));
+            engine.evaluate(lineOf(track), track.payload());
+            ActivityEventDraft whole = draftOf(fixture("contracts/mto-production/milestone-reached-package.json"));
+            engine.evaluate(lineOf(whole), whole.payload());
+            assertEquals(List.of("production-milestone-reached", "production-milestone-reached"),
+                    created.stream().map(NotificationFactory.NotificationDraft::ruleKey).toList());
+            assertEquals("Hormigonado de macizo al 100 % en la via 52", created.getFirst().title());
+            assertEquals("/produccion/vias/52", created.getFirst().link());
+            assertEquals("Tendido de hilo de contacto al 100 % en el paquete 5", created.get(1).title());
+            assertEquals("/produccion", created.get(1).link());
+            assertEquals(List.of(Audience.profile("mto-production-manager")), created.get(1).audiences());
+        }
+
+        private ActivityEventDraft draftOf(SourceEnvelope envelope) {
+            ActivityIngestor recorder = mock(ActivityIngestor.class);
+            when(recorder.ingest(any())).thenReturn(Optional.empty());
+            new ProductionSourceAdapter(recorder).handle(envelope, context);
+            return ingested(recorder);
+        }
+
+        private ActivityEvent lineOf(ActivityEventDraft draft) {
+            ActivityEvent event = line(draft.sourceService(), draft.type(), draft.actor(), draft.subject().type(), draft.subject().id(), draft.occurredAt());
+            event.setSeverity(draft.severity());
+            event.setSubjectLabel(draft.subject().label());
+            event.setCorrelationId(draft.correlationId());
+            return event;
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------
     // Fuente mto-stock
     // ---------------------------------------------------------------------------------------
 

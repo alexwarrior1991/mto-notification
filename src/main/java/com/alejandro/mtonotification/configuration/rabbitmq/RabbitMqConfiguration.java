@@ -9,6 +9,7 @@ import com.alejandro.mtonotification.infrastructure.messaging.rabbitmq.Maintenan
 import com.alejandro.mtonotification.infrastructure.messaging.rabbitmq.MasterDataSourceConsumer;
 import com.alejandro.mtonotification.infrastructure.messaging.rabbitmq.RabbitDeadLetterQueues;
 import com.alejandro.mtonotification.infrastructure.messaging.rabbitmq.RabbitListenerContainerFactoryNames;
+import com.alejandro.mtonotification.infrastructure.messaging.rabbitmq.ProductionSourceConsumer;
 import com.alejandro.mtonotification.infrastructure.messaging.rabbitmq.ResourcesSourceConsumer;
 import com.alejandro.mtonotification.infrastructure.messaging.rabbitmq.SourceRabbitMqNames;
 import com.alejandro.mtonotification.infrastructure.messaging.rabbitmq.StockSourceConsumer;
@@ -174,5 +175,12 @@ public class RabbitMqConfiguration {
     public ResourcesSourceConsumer resourcesSourceConsumer(SourceEventProcessor processor, MessagePayloadSignatureVerifier signatureVerifier) {
         LOGGER.info("Resources events consumer enabled on {}", properties.source(SourceRabbitMqNames.RESOURCES_SOURCE).queue());
         return new ResourcesSourceConsumer(processor, signatureVerifier);
+    }
+
+    @Bean
+    @ConditionalOnProperty(prefix = "app.rabbitmq.sources.production", name = "listener-enabled", havingValue = "true", matchIfMissing = true)
+    public ProductionSourceConsumer productionSourceConsumer(SourceEventProcessor processor, MessagePayloadSignatureVerifier signatureVerifier) {
+        LOGGER.info("Production events consumer enabled on {}", properties.source(SourceRabbitMqNames.PRODUCTION_SOURCE).queue());
+        return new ProductionSourceConsumer(processor, signatureVerifier);
     }
 }

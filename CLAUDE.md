@@ -63,7 +63,8 @@ Las mismas tres capas que `mto-maintenance` bajo `com.alejandro.mtonotification`
   o `KeycloakEventsPollerImpl` → `InboxMessageServiceImpl` (`IdempotentSourceEventProcessor`) →
   `DispatchingSourceEventHandler` → un `ActivitySourceAdapter` por fuente de RabbitMQ
   (`MasterDataSourceAdapter`, `ConfigurationSourceAdapter`, `UsersSourceAdapter`,
-  `MaintenanceSourceAdapter`, `StockSourceAdapter`, `FieldSourceAdapter`, `ResourcesSourceAdapter`; los de Keycloak,
+  `MaintenanceSourceAdapter`, `StockSourceAdapter`, `FieldSourceAdapter`, `ResourcesSourceAdapter`,
+  `ProductionSourceAdapter`; los de Keycloak,
   `KeycloakLoginEventAdapter` y `KeycloakAdminEventAdapter`, los llama el lector) →
   `ActivityIngestorImpl` (`insert ... on conflict do nothing`; si insertó: `RuleEngineImpl` y los
   `DerivedEventDetector`, hoy `FailedLoginStreakDetector` y `UsersChangeCorrelator`) →
@@ -141,7 +142,7 @@ totalPages, first, last}}` vía `PageMapper`; un `sort` desconocido es 400 `REQ-
   `values`) y el tipo de la línea sale de ahí (`<categoría>.<entityName>.<eventName>`), como la
   clave de enrutado; `users.admin.*` es de Keycloak y un productor que lo use va a la DLQ. Los
   ejemplos que cada productor versiona (`docs/messaging/examples/` de `mto-configuration`,
-  `mto-users`, `mto-maintenance`, `mto-stock`, `mto-field` y `mto-resources`) están copiados en
+  `mto-users`, `mto-maintenance`, `mto-stock`, `mto-field`, `mto-resources` y `mto-production`) están copiados en
   `src/test/resources/contracts/<productor>/` y son lo que `BusinessLayerTest` y
   `MessagingLayerTest` hacen pasar por los adaptadores: un cambio de contrato se copia aquí en el
   mismo cambio. `MaintenanceSourceAdapter`, `StockSourceAdapter`, `FieldSourceAdapter` y
@@ -159,6 +160,12 @@ totalPages, first, last}}` vía `PageMapper`; un `sort` desconocido es 400 `REQ-
   `payload.username`, `payload.personId`, `payload.vehicleId`, `payload.daysLeft`... y
   las variables `maintenance-service-account` y `large-adjustment-threshold`. Una audiencia
   repetida en una regla se funde en una: una caducidad avisa una vez a la persona aunque sea el jefe.
+- **`mto-production` cuenta el avance de la obra** (`ProductionSourceAdapter`, categoría `PRODUCTION`, `V6`):
+  un parte diario enviado, aprobado o rechazado, y una actividad que llega al 100 % en una vía o en un
+  paquete. Guarda el `values` entero; un parte rechazado es `WARNING` y lo demás `INFO`. Sus reglas leen
+  `payload.team?.code`, `payload.leader?.username`, `payload.rejectionReason`, `payload.scope`,
+  `payload.activity?.name`, `payload.trackId` y `payload.executionPackageId`: el enviado avisa a
+  `mto-production-manager`, el rechazado al jefe de su equipo, y el aprobado a nadie.
 - **Un cambio hecho desde `mto-users` se registra una vez con nombre**: su evento (con la persona)
   y el de administración de Keycloak del mismo cambio (con `mto-users-svc`) se funden marcando el
   de Keycloak con `superseded_by` (`UsersChangeCorrelator`, ventana
@@ -215,12 +222,12 @@ totalPages, first, last}}` vía `PageMapper`; un `sort` desconocido es 400 `REQ-
 Una clase por capa; se añaden métodos, no clases: `DomainModelTest`, `RulesConfigurationTest` (el
 YAML real carga; una regla rota impide arrancar), `BusinessLayerTest` (motor, ingesta, detector de
 rachas, datos maestros, los trabajos de configuración, las acciones de `mto-users` y los eventos de
-`mto-maintenance`, de `mto-stock`, de `mto-field` y de `mto-resources` con los ejemplos de `src/test/resources/contracts`,
+`mto-maintenance`, de `mto-stock`, de `mto-field`, de `mto-resources` y de `mto-production` con los ejemplos de `src/test/resources/contracts`,
 las reglas de mantenimiento, de almacén, de campo y de recursos enviadas pasando por el motor real, el correlador, adaptadores y lector
 de Keycloak, despachador y resolutor, el filtro de IP de los accesos, que nunca consulta el DNS, y las DLQ de la
 administración: sus límites, sus recuentos y el broker apagado;
 con dobles), `MessagingLayerTest` (el JSON literal de `mto-configuration`
-y los ejemplos de cada productor, consumidor, inbox, firma y topología de las siete fuentes con
+y los ejemplos de cada productor, consumidor, inbox, firma y topología de las ocho fuentes con
 `ApplicationContextRunner`; y las DLQ sobre un `Channel` simulado: qué se confirma, qué se devuelve
 y en qué orden), `KeycloakEventsClientTest` (`MockRestServiceServer`),
 `MailLayerTest` (GreenMail), `MapperLayerTest`, `DtoValidationTest`, `JpaEntityModelTest`,

@@ -39,6 +39,9 @@
 - **Fase 5** (`mto-backoffice` y `mto-frontend`): la campana con el contador, la bandeja
   (`notificaciones`), el registro (`actividad`) y los accesos (`actividad/accesos`), a la par en las
   dos aplicaciones.
+- **Fase 7** (`mto-production`): la categoría `PRODUCTION` (`V6`), la cola de `mto-production`,
+  `ProductionSourceAdapter` y sus reglas: el parte enviado a quien supervisa, el rechazado al jefe de su
+  equipo y el hito alcanzado a quien supervisa.
 - **Fase 6** (`mto-resources`): la categoría `RESOURCES` (`V3`), la cola de `mto-resources`,
   `ResourcesSourceAdapter` (que no registra lo republicado, `republished: true`) y sus reglas: el
   equipo cambiado o desactivado a su jefe, el vehículo que deja de estar disponible a los

@@ -171,7 +171,13 @@ class MessagingLayerTest {
                     "app.rabbitmq.sources.resources.queue=" + SourceRabbitMqNames.RESOURCES_QUEUE,
                     "app.rabbitmq.sources.resources.dead-letter-exchange=" + SourceRabbitMqNames.RESOURCES_DEAD_LETTER_EXCHANGE,
                     "app.rabbitmq.sources.resources.dead-letter-queue=" + SourceRabbitMqNames.RESOURCES_DEAD_LETTER_QUEUE,
-                    "app.rabbitmq.sources.resources.dead-letter-routing-key=" + SourceRabbitMqNames.RESOURCES_DEAD_LETTER_ROUTING_KEY);
+                    "app.rabbitmq.sources.resources.dead-letter-routing-key=" + SourceRabbitMqNames.RESOURCES_DEAD_LETTER_ROUTING_KEY,
+                    "app.rabbitmq.sources.production.exchange=" + SourceRabbitMqNames.PRODUCTION_EXCHANGE,
+                    "app.rabbitmq.sources.production.routing-key=" + SourceRabbitMqNames.PRODUCTION_ROUTING_PATTERN,
+                    "app.rabbitmq.sources.production.queue=" + SourceRabbitMqNames.PRODUCTION_QUEUE,
+                    "app.rabbitmq.sources.production.dead-letter-exchange=" + SourceRabbitMqNames.PRODUCTION_DEAD_LETTER_EXCHANGE,
+                    "app.rabbitmq.sources.production.dead-letter-queue=" + SourceRabbitMqNames.PRODUCTION_DEAD_LETTER_QUEUE,
+                    "app.rabbitmq.sources.production.dead-letter-routing-key=" + SourceRabbitMqNames.PRODUCTION_DEAD_LETTER_ROUTING_KEY);
 
     // --- contrato ---
 
@@ -618,13 +624,15 @@ class MessagingLayerTest {
                     && b.getDestination().equals(SourceRabbitMqNames.MASTER_DATA_QUEUE)));
             assertEquals(List.of(SourceRabbitMqNames.CONFIGURATION_DEAD_LETTER_EXCHANGE, SourceRabbitMqNames.FIELD_DEAD_LETTER_EXCHANGE,
                             SourceRabbitMqNames.MAINTENANCE_DEAD_LETTER_EXCHANGE, SourceRabbitMqNames.MASTER_DATA_DEAD_LETTER_EXCHANGE,
-                            SourceRabbitMqNames.RESOURCES_DEAD_LETTER_EXCHANGE, SourceRabbitMqNames.STOCK_DEAD_LETTER_EXCHANGE,
+                            SourceRabbitMqNames.PRODUCTION_DEAD_LETTER_EXCHANGE, SourceRabbitMqNames.RESOURCES_DEAD_LETTER_EXCHANGE,
+                            SourceRabbitMqNames.STOCK_DEAD_LETTER_EXCHANGE,
                             SourceRabbitMqNames.USERS_DEAD_LETTER_EXCHANGE),
                     topology.getDeclarablesByType(DirectExchange.class).stream().map(DirectExchange::getName).sorted().toList());
 
-            // Las siete fuentes de RabbitMQ: cada una con su exchange (el del productor), su cola y sus dead letters.
+            // Las ocho fuentes de RabbitMQ: cada una con su exchange (el del productor), su cola y sus dead letters.
             assertEquals(List.of(SourceRabbitMqNames.CONFIGURATION_EXCHANGE, SourceRabbitMqNames.FIELD_EXCHANGE, SourceRabbitMqNames.MAINTENANCE_EXCHANGE,
-                            SourceRabbitMqNames.MASTER_DATA_EXCHANGE, SourceRabbitMqNames.RESOURCES_EXCHANGE, SourceRabbitMqNames.STOCK_EXCHANGE,
+                            SourceRabbitMqNames.MASTER_DATA_EXCHANGE, SourceRabbitMqNames.PRODUCTION_EXCHANGE, SourceRabbitMqNames.RESOURCES_EXCHANGE,
+                            SourceRabbitMqNames.STOCK_EXCHANGE,
                             SourceRabbitMqNames.USERS_EXCHANGE),
                     topology.getDeclarablesByType(TopicExchange.class).stream().map(TopicExchange::getName).sorted().toList());
             for (String[] source : new String[][]{
@@ -639,7 +647,9 @@ class MessagingLayerTest {
                     {SourceRabbitMqNames.FIELD_EXCHANGE, SourceRabbitMqNames.FIELD_ROUTING_PATTERN, SourceRabbitMqNames.FIELD_QUEUE,
                             SourceRabbitMqNames.FIELD_DEAD_LETTER_EXCHANGE, SourceRabbitMqNames.FIELD_DEAD_LETTER_QUEUE},
                     {SourceRabbitMqNames.RESOURCES_EXCHANGE, SourceRabbitMqNames.RESOURCES_ROUTING_PATTERN, SourceRabbitMqNames.RESOURCES_QUEUE,
-                            SourceRabbitMqNames.RESOURCES_DEAD_LETTER_EXCHANGE, SourceRabbitMqNames.RESOURCES_DEAD_LETTER_QUEUE}}) {
+                            SourceRabbitMqNames.RESOURCES_DEAD_LETTER_EXCHANGE, SourceRabbitMqNames.RESOURCES_DEAD_LETTER_QUEUE},
+                    {SourceRabbitMqNames.PRODUCTION_EXCHANGE, SourceRabbitMqNames.PRODUCTION_ROUTING_PATTERN, SourceRabbitMqNames.PRODUCTION_QUEUE,
+                            SourceRabbitMqNames.PRODUCTION_DEAD_LETTER_EXCHANGE, SourceRabbitMqNames.PRODUCTION_DEAD_LETTER_QUEUE}}) {
                 Queue sourceQueue = queues.stream().filter(q -> q.getName().equals(source[2])).findFirst().orElseThrow();
                 assertEquals(source[3], sourceQueue.getArguments().get(SourceRabbitMqNames.ARG_DEAD_LETTER_EXCHANGE));
                 assertTrue(queues.stream().anyMatch(q -> q.getName().equals(source[4])));
@@ -652,6 +662,7 @@ class MessagingLayerTest {
             assertTrue(context.containsBean("stockSourceConsumer"));
             assertTrue(context.containsBean("fieldSourceConsumer"));
             assertTrue(context.containsBean("resourcesSourceConsumer"));
+            assertTrue(context.containsBean("productionSourceConsumer"));
 
             assertEquals(1, context.getBeansOfType(AmqpAdmin.class).size());
             assertTrue(context.containsBean("masterDataSourceConsumer"));
@@ -662,7 +673,7 @@ class MessagingLayerTest {
     }
 
     /**
-     * Sin decir nada, las siete colas y sus DLQ se declaran exactamente como antes: clasicas, sin
+     * Sin decir nada, las ocho colas y sus DLQ se declaran exactamente como antes: clasicas, sin
      * {@code x-queue-type} ni {@code x-delivery-limit}. Un argumento de mas haria que el broker
      * rechazase la redeclaracion de una cola ya creada y se cayese toda la topologia.
      */
@@ -670,7 +681,7 @@ class MessagingLayerTest {
     void byDefaultEverySourceQueueAndItsDeadLetterAreClassicAndDeclaredAsBefore() {
         contextRunner.run(context -> {
             List<Queue> queues = context.getBean("sourceTopology", Declarables.class).getDeclarablesByType(Queue.class);
-            assertEquals(14, queues.size());
+            assertEquals(16, queues.size());
             for (Queue queue : queues) {
                 if (queue.getName().endsWith(".dlq")) {
                     assertEquals(Map.of(), queue.getArguments(), queue.getName());
@@ -683,14 +694,14 @@ class MessagingLayerTest {
     }
 
     /**
-     * Con {@code app.rabbitmq.queues.type=quorum}, que es como corre en OpenShift, las siete colas son
+     * Con {@code app.rabbitmq.queues.type=quorum}, que es como corre en OpenShift, las ocho colas son
      * quorum con su limite de entregas (5, o el que se diga) y sus DLQ tambien, sin limite.
      */
     @Test
     void withQuorumEverySourceQueueCarriesItsDeliveryLimitAndItsDeadLetterIsQuorumToo() {
         contextRunner.withPropertyValues("app.rabbitmq.queues.type=quorum").run(context -> {
             List<Queue> queues = context.getBean("sourceTopology", Declarables.class).getDeclarablesByType(Queue.class);
-            assertEquals(14, queues.size());
+            assertEquals(16, queues.size());
             for (Queue queue : queues) {
                 if (queue.getName().endsWith(".dlq")) {
                     assertEquals(Map.of("x-queue-type", "quorum"), queue.getArguments(), queue.getName());

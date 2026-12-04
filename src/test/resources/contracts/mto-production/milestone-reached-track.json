@@ -1,0 +1,33 @@
+{
+  "operationId": "b1000000-0000-4000-8000-000000000004",
+  "referenceId": "milestone-track-52-FOUNDATION_CONCRETE",
+  "origin": "mto-production",
+  "creationDate": "2026-12-04T05:30:00Z",
+  "eventType": "PRODUCTION_MILESTONE_REACHED",
+  "data": {
+    "entityName": "milestone",
+    "entityId": "track-52-FOUNDATION_CONCRETE",
+    "eventName": "reached",
+    "values": {
+      "scope": "TRACK",
+      "trackId": 52,
+      "executionPackageId": 5,
+      "activity": {
+        "code": "FOUNDATION_CONCRETE",
+        "name": "Hormigonado de macizo",
+        "unit": "UNIT"
+      },
+      "total": 184,
+      "reportId": "e0000000-0000-4000-8000-000000000042",
+      "reportCode": "PR-000042",
+      "reportDate": "2026-12-03"
+    }
+  },
+  "messageHash": "dda212dd9bb2f0229d06d21350fef7f2cd6ef39f3e98996714ebe90c15822196",
+  "actor": {
+    "id": "6f1b1c8e-0000-4000-8000-000000000061",
+    "username": "produccion.encargado",
+    "kind": "PERSON"
+  },
+  "correlationId": "8c3b8c1a-1111-4222-8333-666666666666"
+}

@@ -27,7 +27,8 @@ funde el evento de Keycloak con el de `mto-users` del mismo cambio, las reglas e
 por persona, el correo por Mailpit, la retención y la API de administración, y lo que publican
 `mto-maintenance`, `mto-stock`, desde su fase 5, `mto-field` (lo que pasa en una posesión de vía
 nocturna: la categoría `FIELD`, nueva en `V2`) y `mto-resources` (el personal, los equipos, la
-flota y los instrumentos, y lo que de ellos caduca: la categoría `RESOURCES`, nueva en `V3`). Quedan
+flota y los instrumentos, y lo que de ellos caduca: la categoría `RESOURCES`, nueva en `V3`) y
+`mto-production` (los partes diarios de la obra y los hitos de avance: la categoría `PRODUCTION`, `V6`). Quedan
 la campana y las pantallas del backoffice
 ([`docs/05-development-roadmap.md`](docs/05-development-roadmap.md)).
 
