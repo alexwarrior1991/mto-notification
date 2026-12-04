@@ -178,7 +178,8 @@ correlación, su `X-Correlation-Id`. El sujeto es el parte por su id, con su có
 su clave, con su actividad y dónde se alcanzó (`FOUNDATION_CONCRETE via 52`, `CONTACT_WIRE_STRINGING EP 5`).
 Del `values` se guarda todo. Un parte rechazado es `WARNING`; lo demás, `INFO`.
 
-Sus reglas: `production-report-submitted` (a `mto-production-manager`, que lo aprueba o lo rechaza),
+Sus reglas (donde dice `mto-production-manager` léase también `mto-position-chief-construction`, el jefe de
+construcción): `production-report-submitted` (a `mto-production-manager`, que lo aprueba o lo rechaza),
 `production-report-rejected` (al jefe del equipo, `USER:` con `payload.leader?.username`: ha vuelto a
 borrador) y `production-milestone-reached-track` y `-package` (a `mto-production-manager`, con el enlace a la vía o al panel:
 dos reglas y no una con el enlace calculado, para que cada enlace sea una ruta comprobable).
@@ -403,14 +404,15 @@ credencial. El actor es `SERVICE` cuando el cliente resuelto es `mto-users-svc`
 
 **Los perfiles de puesto.** Los `mto-position-*` de `mto-platform`
 (`keycloak/mto-positions-cross-service.json`) dicen qué puede hacer en todo el dominio quien ocupa un
-puesto de la organización de `mto-resources`, y los seis llevan `notification-inbox`, así que tienen
+puesto de la organización de `mto-resources`, y los siete llevan `notification-inbox`, así que tienen
 bandeja. Como audiencia son un `PROFILE:` más (un rol de realm). El **jefe de mantenimiento**
 (`mto-position-chief-maintenance`) recibe todo lo que reciben los responsables de mantenimiento: donde
 la tabla dice `mto-maintenance-manager` léase también `mto-position-chief-maintenance`, con la misma
 condición y los mismos canales. Su puesto es «todo el mantenimiento», con los mismos permisos de
 `mto-maintenance-api` que ese perfil y sin límite de EP, y quien lo ocupa no lleva por fuerza el perfil
 del servicio (los puestos listan sus roles uno a uno, sin anidar perfiles); sin esto no le llegaba
-ningún aviso. `RulesConfigurationTest` exige que una regla que nombre a uno nombre al otro. Quien
+ningún aviso. Lo mismo el **jefe de construcción** (`mto-position-chief-construction`) con
+`mto-production-manager`. `RulesConfigurationTest` exige que una regla que nombre a uno nombre al otro. Quien
 tenga los dos perfiles recibe un solo aviso y un solo correo. Los demás puestos no son audiencia de
 ninguna regla por su perfil: un supervisor, un jefe de equipo o un operario trabajan en los EP de sus
 equipos, y avisar a `PROFILE:mto-position-supervisor` sería avisar a todos los supervisores de cada

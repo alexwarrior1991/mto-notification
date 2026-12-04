@@ -1781,7 +1781,8 @@ class BusinessLayerTest {
             ActivityEventDraft submitted = draftOf(fixture("contracts/mto-production/daily-report-submitted.json"));
             engine.evaluate(lineOf(submitted), submitted.payload());
             assertEquals(List.of("production-report-submitted"), created.stream().map(NotificationFactory.NotificationDraft::ruleKey).toList());
-            assertEquals(List.of(Audience.profile("mto-production-manager")), created.getFirst().audiences());
+            assertEquals(List.of(Audience.profile("mto-production-manager"), Audience.profile("mto-position-chief-construction")),
+                    created.getFirst().audiences());
             assertEquals(List.of("inbox"), created.getFirst().channels());
             assertEquals("Parte PR-000042 enviado por C-01", created.getFirst().title());
             assertTrue(created.getFirst().body().startsWith("produccion.encargado ha enviado el parte PR-000042 del 2026-12-03 (noche) del equipo C-01 "
@@ -1812,7 +1813,8 @@ class BusinessLayerTest {
             assertEquals("/produccion/vias/52", created.getFirst().link());
             assertEquals("Tendido de hilo de contacto al 100 % en el paquete 5", created.get(1).title());
             assertEquals("/produccion", created.get(1).link());
-            assertEquals(List.of(Audience.profile("mto-production-manager")), created.get(1).audiences());
+            assertEquals(List.of(Audience.profile("mto-production-manager"), Audience.profile("mto-position-chief-construction")),
+                    created.get(1).audiences());
         }
 
         private ActivityEventDraft draftOf(SourceEnvelope envelope) {

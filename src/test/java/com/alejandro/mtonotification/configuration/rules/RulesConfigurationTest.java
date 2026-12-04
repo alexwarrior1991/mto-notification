@@ -183,8 +183,33 @@ class RulesConfigurationTest {
         // Solo se anade: nadie que recibia un aviso deja de recibirlo, y ningun otro puesto entra por perfil.
         for (NotificationRule rule : repository.rules()) {
             rule.audiences().stream().filter(audience -> audience.contains("mto-position-"))
-                    .forEach(audience -> assertTrue(audience.contains("mto-position-chief-maintenance"), rule.key() + ": " + audience));
+                    .forEach(audience -> assertTrue(audience.contains("mto-position-chief-maintenance")
+                            || audience.contains("mto-position-chief-construction"), rule.key() + ": " + audience));
         }
+    }
+
+    /**
+     * El jefe de construccion ({@code mto-position-chief-construction}) recibe lo que los responsables de
+     * produccion, por lo mismo que el de mantenimiento: su puesto es toda la obra, y quien lo ocupa no lleva
+     * por fuerza el perfil del servicio.
+     */
+    @Test
+    void whatTheProductionManagersReceiveTheChiefOfConstructionReceivesToo() {
+        YamlRuleRepository repository = new YamlRuleRepository(REAL_RULES, Map.of());
+        int rulesForProduction = 0;
+        for (NotificationRule rule : repository.rules()) {
+            long managers = rule.audiences().stream().filter(audience -> audience.contains("mto-production-manager")).count();
+            long chiefs = rule.audiences().stream().filter(audience -> audience.contains("mto-position-chief-construction")).count();
+            assertEquals(managers, chiefs, rule.key() + ": " + rule.audiences());
+            for (String audience : rule.audiences()) {
+                if (audience.contains("mto-production-manager")) {
+                    assertTrue(rule.audiences().contains(audience.replace("mto-production-manager", "mto-position-chief-construction")),
+                            rule.key() + ": con la misma condicion que el responsable (" + audience + ")");
+                }
+            }
+            rulesForProduction += (int) managers;
+        }
+        assertEquals(3, rulesForProduction, "las reglas que avisan a produccion");
     }
 
     @Test
