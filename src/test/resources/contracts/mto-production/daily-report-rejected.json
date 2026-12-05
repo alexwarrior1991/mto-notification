@@ -1,0 +1,45 @@
+{
+  "operationId": "b1000000-0000-4000-8000-000000000003",
+  "referenceId": "daily-report-e0000000-0000-4000-8000-000000000042",
+  "origin": "mto-production",
+  "creationDate": "2026-12-04T05:30:00Z",
+  "eventType": "PRODUCTION_DAILY_REPORT_REJECTED",
+  "data": {
+    "entityName": "daily-report",
+    "entityId": "e0000000-0000-4000-8000-000000000042",
+    "eventName": "rejected",
+    "values": {
+      "code": "PR-000042",
+      "reportDate": "2026-12-03",
+      "shift": "NIGHT",
+      "status": "DRAFT",
+      "executionPackageId": 5,
+      "team": {
+        "id": "d0000000-0000-4000-8000-000000000021",
+        "code": "C-01",
+        "name": "Construccion 1"
+      },
+      "leader": {
+        "personId": "c0000000-0000-4000-8000-000000000021",
+        "code": "PER-000021",
+        "fullName": "Itai Golan",
+        "username": "construccion.jefe"
+      },
+      "entries": 12,
+      "people": 4,
+      "personHours": 30.50,
+      "incidents": "Lluvia desde las 03:00",
+      "submittedBy": null,
+      "approvedBy": null,
+      "rejectedBy": "produccion.responsable",
+      "rejectionReason": "Faltan los macizos del poste 68-2.05 al 68-2.11"
+    }
+  },
+  "messageHash": "ea107d2d43062e4ed21de41799a518d2c67282b6d3bf742d2a53e7aab1ab2993",
+  "actor": {
+    "id": "6f1b1c8e-0000-4000-8000-000000000062",
+    "username": "produccion.responsable",
+    "kind": "PERSON"
+  },
+  "correlationId": "8c3b8c1a-1111-4222-8333-666666666666"
+}

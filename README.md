@@ -27,7 +27,8 @@ funde el evento de Keycloak con el de `mto-users` del mismo cambio, las reglas e
 por persona, el correo por Mailpit, la retención y la API de administración, y lo que publican
 `mto-maintenance`, `mto-stock`, desde su fase 5, `mto-field` (lo que pasa en una posesión de vía
 nocturna: la categoría `FIELD`, nueva en `V2`) y `mto-resources` (el personal, los equipos, la
-flota y los instrumentos, y lo que de ellos caduca: la categoría `RESOURCES`, nueva en `V3`). Quedan
+flota y los instrumentos, y lo que de ellos caduca: la categoría `RESOURCES`, nueva en `V3`) y
+`mto-production` (los partes diarios de la obra y los hitos de avance: la categoría `PRODUCTION`, `V6`). Quedan
 la campana y las pantallas del backoffice
 ([`docs/05-development-roadmap.md`](docs/05-development-roadmap.md)).
 
@@ -174,7 +175,8 @@ y `throttle`. Se validan al arrancar: un tipo, una audiencia o un canal desconoc
 arrancar, que es como una errata no se descubre el día que el evento por fin llega.
 `GET /admin/rules` enseña las cargadas. De los perfiles de puesto de `mto-platform` (`mto-position-*`),
 el jefe de mantenimiento (`mto-position-chief-maintenance`) recibe lo mismo que
-`mto-maintenance-manager`; los demás, lo que va a su usuario
+`mto-maintenance-manager`, y el de construcción (`mto-position-chief-construction`), lo mismo que
+`mto-production-manager`; los demás, lo que va a su usuario
 ([`docs/06-messaging.md`](docs/06-messaging.md), *Las reglas de esta fase*).
 
 ## Seguridad

@@ -1,7 +1,7 @@
 package com.alejandro.mtonotification.domain.model;
 
 /**
- * Las ocho categorias del registro. Coinciden con el tipo {@code activity_category} de PostgreSQL:
+ * Las nueve categorias del registro. Coinciden con el tipo {@code activity_category} de PostgreSQL:
  * anadir una es una migracion.
  *
  * <p>{@link #ACCESS} es distinta de las demas: lleva usuario e IP, tiene su endpoint y su permiso
@@ -33,6 +33,8 @@ public enum ActivityCategory {
      */
     RESOURCES,
 
+    /** El avance de la obra de mto-production: los partes diarios enviados, aprobados y rechazados, y los hitos alcanzados. */
+    PRODUCTION,
     /** Lo que este servicio dice de si mismo: avisos manuales, fuentes paradas, entregas muertas. */
     SYSTEM;
 

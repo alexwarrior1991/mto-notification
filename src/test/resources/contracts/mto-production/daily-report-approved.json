@@ -1,0 +1,45 @@
+{
+  "operationId": "b1000000-0000-4000-8000-000000000002",
+  "referenceId": "daily-report-e0000000-0000-4000-8000-000000000042",
+  "origin": "mto-production",
+  "creationDate": "2026-12-04T05:30:00Z",
+  "eventType": "PRODUCTION_DAILY_REPORT_APPROVED",
+  "data": {
+    "entityName": "daily-report",
+    "entityId": "e0000000-0000-4000-8000-000000000042",
+    "eventName": "approved",
+    "values": {
+      "code": "PR-000042",
+      "reportDate": "2026-12-03",
+      "shift": "NIGHT",
+      "status": "APPROVED",
+      "executionPackageId": 5,
+      "team": {
+        "id": "d0000000-0000-4000-8000-000000000021",
+        "code": "C-01",
+        "name": "Construccion 1"
+      },
+      "leader": {
+        "personId": "c0000000-0000-4000-8000-000000000021",
+        "code": "PER-000021",
+        "fullName": "Itai Golan",
+        "username": "construccion.jefe"
+      },
+      "entries": 12,
+      "people": 5,
+      "personHours": 40.00,
+      "incidents": null,
+      "submittedBy": "produccion.encargado",
+      "approvedBy": "produccion.responsable",
+      "rejectedBy": null,
+      "rejectionReason": null
+    }
+  },
+  "messageHash": "9a43a6236429218cb9030fe8891f8d52928f09dae49f98781107d63159e3f7f6",
+  "actor": {
+    "id": "6f1b1c8e-0000-4000-8000-000000000062",
+    "username": "produccion.responsable",
+    "kind": "PERSON"
+  },
+  "correlationId": "8c3b8c1a-1111-4222-8333-666666666666"
+}

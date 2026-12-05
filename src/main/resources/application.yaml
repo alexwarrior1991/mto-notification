@@ -288,6 +288,16 @@ app:
         dead-letter-queue: ${APP_RABBITMQ_RESOURCES_DEAD_LETTER_QUEUE:mto.notification.resources.queue.dlq}
         dead-letter-routing-key: ${APP_RABBITMQ_RESOURCES_DEAD_LETTER_ROUTING_KEY:mto.notification.resources.queue.dlq}
         listener-enabled: ${APP_RABBITMQ_RESOURCES_LISTENER_ENABLED:true}
+      # Lo que mto-production cuenta del avance de la obra (docs/06-messaging.md de ese repositorio): un parte
+      # diario enviado, aprobado o rechazado, y una actividad que llega al 100 % en una via o en un paquete.
+      production:
+        exchange: ${APP_RABBITMQ_PRODUCTION_EXCHANGE:mto.production.exchange}
+        routing-key: "${APP_RABBITMQ_PRODUCTION_ROUTING_KEY:mto.production.#}"
+        queue: ${APP_RABBITMQ_PRODUCTION_QUEUE:mto.notification.production.queue}
+        dead-letter-exchange: ${APP_RABBITMQ_PRODUCTION_DEAD_LETTER_EXCHANGE:mto.notification.production.queue.dlx}
+        dead-letter-queue: ${APP_RABBITMQ_PRODUCTION_DEAD_LETTER_QUEUE:mto.notification.production.queue.dlq}
+        dead-letter-routing-key: ${APP_RABBITMQ_PRODUCTION_DEAD_LETTER_ROUTING_KEY:mto.notification.production.queue.dlq}
+        listener-enabled: ${APP_RABBITMQ_PRODUCTION_LISTENER_ENABLED:true}
 
   # La Admin API de Keycloak: el lector de eventos de acceso y de administracion, y el directorio
   # con el que se resuelven las direcciones de una audiencia. Todo con la cuenta de servicio
@@ -417,6 +427,7 @@ app:
         stock: P400D
         field: P400D
         resources: P400D
+        production: P400D
         system: P90D
       notifications: P180D
       inbox: P7D

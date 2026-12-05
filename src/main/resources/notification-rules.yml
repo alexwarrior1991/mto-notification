@@ -17,7 +17,9 @@
 # El jefe de mantenimiento (el perfil de puesto mto-position-chief-maintenance de mto-platform) recibe
 # lo mismo que los responsables de mantenimiento (mto-maintenance-manager): su puesto es todo el
 # mantenimiento, sin limite de EP, y quien lo ocupa no tiene por que llevar ademas el perfil del
-# servicio. Una regla que nombre a uno nombra al otro (RulesConfigurationTest lo exige). Los demas
+# servicio. Lo mismo el jefe de construccion (mto-position-chief-construction) con los responsables de
+# produccion (mto-production-manager). Una regla que nombre a uno nombra al otro (RulesConfigurationTest
+# lo exige). Los demas
 # puestos (supervisor, jefe de equipo, operario) trabajan en los EP de sus equipos: avisarles por
 # perfil seria avisar a todos los de su puesto, y espera a las audiencias por equipo o zona.
 #
@@ -562,6 +564,47 @@ rules:
     title: "Calibracion del instrumento #{payload.code} caducada"
     body: "La calibracion del instrumento #{payload.code} (#{payload.name}, #{payload.kind}#{payload.serialNumber != null ? ', n/s ' + payload.serialNumber : ''}) caduco el #{payload.calibrationExpiresOn}: hasta que se calibre de nuevo, el instrumento no entra en ningun turno."
     link: "/recursos/instrumentos"
+
+  # --- mto-production: el avance de la obra ---------------------------------------------------------
+  # Un parte enviado espera a quien supervisa: se aprueba o se rechaza desde su ficha.
+  - key: production-report-submitted
+    event: production.daily-report.submitted
+    audiences: [PROFILE:mto-production-manager, PROFILE:mto-position-chief-construction]
+    channels: [inbox]
+    title: "Parte #{payload.code} enviado por #{payload.team?.code ?: 'un equipo'}"
+    body: "#{event.actorUsername ?: 'Un proceso'} ha enviado el parte #{payload.code} del #{payload.reportDate} (#{payload.shift == 'NIGHT' ? 'noche' : 'dia'}) del equipo #{payload.team?.code}#{payload.team?.name != null ? ' ' + payload.team?.name : ''}: #{payload.entries} lineas de avance, #{payload.people} personas#{payload.incidents != null ? '. Incidencias: ' + payload.incidents : ''}. Pendiente de aprobar."
+    link: "/produccion/partes/#{event.subjectId}"
+
+  # Rechazado vuelve a borrador: se avisa al jefe del equipo, para que lo corrija y lo vuelva a enviar. Un
+  # equipo cuyo jefe no tiene usuario no tiene a quien avisar.
+  - key: production-report-rejected
+    event: production.daily-report.rejected
+    when: "payload.leader?.username != null"
+    audiences: ["USER:#{payload.leader?.username}"]
+    channels: [inbox]
+    title: "Parte #{payload.code} rechazado"
+    body: "#{event.actorUsername ?: 'Un proceso'} ha rechazado el parte #{payload.code} del #{payload.reportDate} del equipo #{payload.team?.code}: #{payload.rejectionReason}. Ha vuelto a borrador: corrigelo y vuelve a enviarlo."
+    link: "/produccion/partes/#{event.subjectId}"
+
+  # Una actividad que llega al 100 % en una via o en un paquete. El productor lo publica una vez por hito. Son
+  # dos reglas y no una con el enlace calculado, para que cada enlace sea una ruta que se pueda comprobar.
+  - key: production-milestone-reached-track
+    event: production.milestone.reached
+    when: "payload.scope == 'TRACK'"
+    audiences: [PROFILE:mto-production-manager, PROFILE:mto-position-chief-construction]
+    channels: [inbox]
+    title: "#{payload.activity?.name ?: 'Una actividad'} al 100 % en la via #{payload.trackId}"
+    body: "Con el parte #{payload.reportCode} del #{payload.reportDate}, #{payload.activity?.name ?: 'la actividad'} queda terminada en la via #{payload.trackId}."
+    link: "/produccion/vias/#{payload.trackId}"
+
+  - key: production-milestone-reached-package
+    event: production.milestone.reached
+    when: "payload.scope == 'PACKAGE'"
+    audiences: [PROFILE:mto-production-manager, PROFILE:mto-position-chief-construction]
+    channels: [inbox]
+    title: "#{payload.activity?.name ?: 'Una actividad'} al 100 % en el paquete #{payload.executionPackageId}"
+    body: "Con el parte #{payload.reportCode} del #{payload.reportDate}, #{payload.activity?.name ?: 'la actividad'} queda terminada en el paquete de ejecucion #{payload.executionPackageId}."
+    link: "/produccion"
 
   # --- El propio servicio -------------------------------------------------------------------------
 

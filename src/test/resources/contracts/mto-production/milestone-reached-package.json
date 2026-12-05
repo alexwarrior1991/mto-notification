@@ -1,0 +1,33 @@
+{
+  "operationId": "b1000000-0000-4000-8000-000000000005",
+  "referenceId": "milestone-package-5-CONTACT_WIRE_STRINGING",
+  "origin": "mto-production",
+  "creationDate": "2026-12-04T05:30:00Z",
+  "eventType": "PRODUCTION_MILESTONE_REACHED",
+  "data": {
+    "entityName": "milestone",
+    "entityId": "package-5-CONTACT_WIRE_STRINGING",
+    "eventName": "reached",
+    "values": {
+      "scope": "PACKAGE",
+      "trackId": null,
+      "executionPackageId": 5,
+      "activity": {
+        "code": "CONTACT_WIRE_STRINGING",
+        "name": "Tendido de hilo de contacto",
+        "unit": "METRE"
+      },
+      "total": 18400.000,
+      "reportId": "e0000000-0000-4000-8000-000000000042",
+      "reportCode": "PR-000042",
+      "reportDate": "2026-12-03"
+    }
+  },
+  "messageHash": "3438779a0ba985c8b9693612de489f0c1b0f1eafd8453a1afc367b2d538ace3f",
+  "actor": {
+    "id": "6f1b1c8e-0000-4000-8000-000000000061",
+    "username": "produccion.encargado",
+    "kind": "PERSON"
+  },
+  "correlationId": "8c3b8c1a-1111-4222-8333-666666666666"
+}
