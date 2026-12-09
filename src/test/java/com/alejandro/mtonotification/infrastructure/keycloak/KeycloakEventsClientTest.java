@@ -4,22 +4,45 @@ import com.alejandro.mtonotification.application.dto.keycloak.KeycloakAdminEvent
 import com.alejandro.mtonotification.application.dto.keycloak.KeycloakEvent;
 import com.alejandro.mtonotification.application.dto.keycloak.KeycloakUser;
 import com.alejandro.mtonotification.application.exception.DirectoryUnavailableException;
+import com.alejandro.mtonotification.configuration.keycloak.KeycloakClientConfiguration;
+import com.alejandro.mtonotification.configuration.keycloak.KeycloakProperties;
+import com.alejandro.mtonotification.configuration.security.KeycloakHttpProperties;
+import com.sun.net.httpserver.HttpServer;
+import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
+import io.github.resilience4j.timelimiter.TimeLimiterRegistry;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.support.DefaultListableBeanFactory;
+import org.springframework.cloud.circuitbreaker.resilience4j.Resilience4JCircuitBreakerFactory;
 import org.springframework.cloud.client.circuitbreaker.CircuitBreaker;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.security.oauth2.client.InMemoryOAuth2AuthorizedClientService;
+import org.springframework.security.oauth2.client.OAuth2AuthorizedClientService;
+import org.springframework.security.oauth2.client.registration.ClientRegistration;
+import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
+import org.springframework.security.oauth2.client.registration.InMemoryClientRegistrationRepository;
+import org.springframework.security.oauth2.core.AuthorizationGrantType;
+import org.springframework.security.oauth2.core.OAuth2AuthorizationException;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.ServerSocket;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
@@ -151,6 +174,166 @@ class KeycloakEventsClientTest {
     void roleNamesWithSpacesAreEncodedInThePath() {
         server.expect(requestTo(BASE + "/roles/con%20espacio/composites/clients/c-uuid")).andRespond(withSuccess("[]", MediaType.APPLICATION_JSON));
         assertTrue(directoryClient.clientCompositesOfRealmRole("con espacio", "c-uuid").isEmpty());
+    }
+
+    /**
+     * Un 404 es una respuesta de Keycloak, no una caida: con el circuito real (el de
+     * {@code keycloakCircuitBreakerCustomizer}), tantos roles que no existen como llamadas hacen
+     * falta para abrirlo lo dejan cerrado, y la llamada siguiente sale. Contandolos, las audiencias
+     * que nombran un rol borrado abrian el circuito y paraban tambien al lector de eventos.
+     */
+    @Test
+    void rolesAndUsersThatDoNotExistNeverOpenTheKeycloakCircuit() {
+        KeycloakProperties properties = new KeycloakProperties("http://keycloak:8080", "mto", "mto-services",
+                new KeycloakProperties.CircuitBreaker(4, 2, 50, Duration.ofMinutes(1), Duration.ofSeconds(5)), null, null);
+        Resilience4JCircuitBreakerFactory factory = new Resilience4JCircuitBreakerFactory(
+                CircuitBreakerRegistry.ofDefaults(), TimeLimiterRegistry.ofDefaults(), null);
+        new KeycloakClientConfiguration().keycloakCircuitBreakerCustomizer(properties).customize(factory);
+        RestKeycloakDirectoryClient directory = new RestKeycloakDirectoryClient(restClient,
+                factory.create(KeycloakClientConfiguration.KEYCLOAK_CIRCUIT_BREAKER));
+        for (int call = 0; call < 6; call++) {
+            server.expect(requestTo(BASE + "/roles/mto-borrado/users?first=0&max=200")).andRespond(withStatus(HttpStatus.NOT_FOUND));
+        }
+        server.expect(requestTo(BASE + "/users/u1")).andRespond(withSuccess("""
+                {"id":"u1","username":"alice","email":"alice@mto.local","enabled":true}
+                """, MediaType.APPLICATION_JSON));
+
+        for (int call = 0; call < 6; call++) {
+            assertTrue(directory.realmRoleMembers("mto-borrado", 0, 200).isEmpty(), "un rol que no existe no tiene miembros");
+        }
+
+        assertEquals(io.github.resilience4j.circuitbreaker.CircuitBreaker.State.CLOSED,
+                factory.getCircuitBreakerRegistry().circuitBreaker(KeycloakClientConfiguration.KEYCLOAK_CIRCUIT_BREAKER).getState(),
+                "los 404 han abierto el circuito");
+        assertEquals("alice", directory.findUserById("u1").orElseThrow().username());
+        server.verify();
+    }
+
+    /** Lo que si es una caida lo sigue abriendo: dos 500 de dos llamadas, y la tercera ya no sale. */
+    @Test
+    void serverErrorsStillOpenTheKeycloakCircuit() {
+        KeycloakProperties properties = new KeycloakProperties("http://keycloak:8080", "mto", "mto-services",
+                new KeycloakProperties.CircuitBreaker(4, 2, 50, Duration.ofMinutes(1), Duration.ofSeconds(5)), null, null);
+        Resilience4JCircuitBreakerFactory factory = new Resilience4JCircuitBreakerFactory(
+                CircuitBreakerRegistry.ofDefaults(), TimeLimiterRegistry.ofDefaults(), null);
+        new KeycloakClientConfiguration().keycloakCircuitBreakerCustomizer(properties).customize(factory);
+        RestKeycloakDirectoryClient directory = new RestKeycloakDirectoryClient(restClient,
+                factory.create(KeycloakClientConfiguration.KEYCLOAK_CIRCUIT_BREAKER));
+        server.expect(requestTo(BASE + "/users/u1")).andRespond(withStatus(HttpStatus.INTERNAL_SERVER_ERROR));
+        server.expect(requestTo(BASE + "/users/u1")).andRespond(withStatus(HttpStatus.INTERNAL_SERVER_ERROR));
+
+        assertThrows(DirectoryUnavailableException.class, () -> directory.findUserById("u1"));
+        assertThrows(DirectoryUnavailableException.class, () -> directory.findUserById("u1"));
+        assertThrows(DirectoryUnavailableException.class, () -> directory.findUserById("u1"), "el circuito abierto es Keycloak no disponible");
+
+        assertEquals(io.github.resilience4j.circuitbreaker.CircuitBreaker.State.OPEN,
+                factory.getCircuitBreakerRegistry().circuitBreaker(KeycloakClientConfiguration.KEYCLOAK_CIRCUIT_BREAKER).getState());
+        server.verify();
+    }
+
+    /**
+     * Un Keycloak que acepta la conexion y no contesta al pedirle el token: el cliente de token por
+     * defecto de Spring Security no tiene plazo. Con {@code app.keycloak.http.token-read-timeout} es
+     * Keycloak no disponible dentro de ese plazo, sin esperar al TimeLimiter del circuito.
+     */
+    @Test
+    void aKeycloakThatAcceptsTheTokenRequestAndNeverAnswersIsUnavailableWithinTheTimeout() throws Exception {
+        try (ServerSocket mute = new ServerSocket(0, 50, InetAddress.getLoopbackAddress())) {
+            String keycloak = "http://127.0.0.1:" + mute.getLocalPort();
+            RestKeycloakDirectoryClient wired = wiredDirectory(keycloak, keycloak + "/realms/mto/protocol/openid-connect/token");
+
+            DirectoryUnavailableException down = assertTimeoutPreemptively(Duration.ofSeconds(5),
+                    () -> assertThrows(DirectoryUnavailableException.class, () -> wired.findUserById("u1")),
+                    "The token request has no timeout");
+
+            assertInstanceOf(OAuth2AuthorizationException.class, down.getCause(), "It is the token request that timed out");
+        }
+    }
+
+    /**
+     * El cliente de token con plazo sigue siendo el de OAuth2: manda el formulario de
+     * client_credentials con el secreto en Basic, lee la respuesta de token (el Bearer sale hacia la
+     * Admin API), convierte un 400 de OAuth2 en su error y deja leer el 401 de un secreto rechazado.
+     */
+    @Test
+    void theTokenClientWithTimeoutsStillSpeaksOAuth2TheTokenTravelsAsBearerAndARefusedSecretIsItsError() throws Exception {
+        List<String> tokenRequests = new CopyOnWriteArrayList<>();
+        List<String> bearers = new CopyOnWriteArrayList<>();
+        HttpServer keycloak = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        keycloak.createContext("/realms/mto/protocol/openid-connect/token", exchange -> {
+            tokenRequests.add(exchange.getRequestHeaders().getFirst("Content-Type") + "|" + exchange.getRequestHeaders().getFirst("Authorization")
+                    + "|" + new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            respond(exchange, 200, "{\"access_token\":\"the-token\",\"token_type\":\"Bearer\",\"expires_in\":300}");
+        });
+        keycloak.createContext("/realms/disabled/token", exchange -> respond(exchange, 400,
+                "{\"error\":\"unauthorized_client\",\"error_description\":\"Client not enabled to retrieve service account\"}"));
+        keycloak.createContext("/realms/refused/token", exchange -> {
+            exchange.getResponseHeaders().add("WWW-Authenticate", "Basic realm=\"mto\"");
+            respond(exchange, 401, "{\"error\":\"invalid_client\",\"error_description\":\"Invalid client or Invalid client credentials\"}");
+        });
+        keycloak.createContext("/admin/realms/mto/users/", exchange -> {
+            bearers.add(exchange.getRequestHeaders().getFirst("Authorization"));
+            respond(exchange, 200, "{\"id\":\"u1\",\"username\":\"alice\",\"email\":\"alice@mto.local\",\"enabled\":true}");
+        });
+        keycloak.start();
+        try {
+            String base = "http://127.0.0.1:" + keycloak.getAddress().getPort();
+
+            Optional<KeycloakUser> user = wiredDirectory(base, base + "/realms/mto/protocol/openid-connect/token").findUserById("u1");
+
+            assertEquals("alice", user.orElseThrow().username());
+            assertEquals(List.of("Bearer the-token"), bearers);
+            assertEquals(1, tokenRequests.size());
+            assertTrue(tokenRequests.getFirst().startsWith("application/x-www-form-urlencoded"), tokenRequests.getFirst());
+            assertTrue(tokenRequests.getFirst().contains("|Basic "), tokenRequests.getFirst());
+            assertTrue(tokenRequests.getFirst().endsWith("grant_type=client_credentials"), tokenRequests.getFirst());
+
+            // Un 400 con el error de OAuth2 lo lee OAuth2ErrorResponseErrorHandler: llega su codigo.
+            DirectoryUnavailableException disabled = assertThrows(DirectoryUnavailableException.class,
+                    () -> wiredDirectory(base, base + "/realms/disabled/token").findUserById("u1"));
+            assertEquals("unauthorized_client", assertInstanceOf(OAuth2AuthorizationException.class, disabled.getCause()).getError()
+                    .getErrorCode(), "The OAuth2 error handler is still there");
+
+            // El 401 de un secreto rechazado (con su WWW-Authenticate) se lee, como con el cliente por defecto:
+            // el manejador de OAuth2 solo interpreta el 400, y lo demas llega como invalid_token_response con el estado.
+            DirectoryUnavailableException refused = assertThrows(DirectoryUnavailableException.class,
+                    () -> wiredDirectory(base, base + "/realms/refused/token").findUserById("u1"));
+            OAuth2AuthorizationException error = assertInstanceOf(OAuth2AuthorizationException.class, refused.getCause());
+            assertEquals("invalid_token_response", error.getError().getErrorCode());
+            assertTrue(error.getError().getDescription().contains("401") && error.getError().getDescription().contains("invalid_client"),
+                    error.getError().getDescription());
+        } finally {
+            keycloak.stop(0);
+        }
+    }
+
+    /** El directorio sobre el RestClient que arma la configuracion real, con su gestor de tokens, contra ese Keycloak y con plazos de test. */
+    private RestKeycloakDirectoryClient wiredDirectory(String keycloakUrl, String tokenUri) {
+        ClientRegistration registration = ClientRegistration.withRegistrationId("mto-services")
+                .clientId("mto-notification-svc")
+                .clientSecret("not-a-secret")
+                .authorizationGrantType(AuthorizationGrantType.CLIENT_CREDENTIALS)
+                .tokenUri(tokenUri)
+                .build();
+        ClientRegistrationRepository registrations = new InMemoryClientRegistrationRepository(registration);
+        DefaultListableBeanFactory beans = new DefaultListableBeanFactory();
+        beans.registerSingleton("registrations", registrations);
+        beans.registerSingleton("authorizedClients", new InMemoryOAuth2AuthorizedClientService(registrations));
+        Duration timeout = Duration.ofMillis(300);
+        RestClient wired = new KeycloakClientConfiguration().keycloakRestClient(RestClient.builder(),
+                new KeycloakProperties(keycloakUrl, "mto", "mto-services", null, null, null),
+                new KeycloakHttpProperties(timeout, timeout, timeout, timeout),
+                beans.getBeanProvider(ClientRegistrationRepository.class), beans.getBeanProvider(OAuth2AuthorizedClientService.class));
+        return new RestKeycloakDirectoryClient(wired, passThrough);
+    }
+
+    private static void respond(com.sun.net.httpserver.HttpExchange exchange, int status, String json) throws java.io.IOException {
+        byte[] body = json.getBytes(StandardCharsets.UTF_8);
+        exchange.getResponseHeaders().add("Content-Type", "application/json");
+        exchange.sendResponseHeaders(status, body.length);
+        try (exchange) {
+            exchange.getResponseBody().write(body);
+        }
     }
 
     /** Un circuito que solo ejecuta: lo que se prueba aqui es la traduccion de errores, no Resilience4j. */

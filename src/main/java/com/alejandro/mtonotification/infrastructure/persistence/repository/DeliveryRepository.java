@@ -15,7 +15,10 @@ import java.util.UUID;
 
 /**
  * Las entregas. El despachador reclama con {@code for update skip locked} y decide cada fila por
- * recuento; las inserciones son {@code on conflict do nothing} sobre los indices unicos parciales,
+ * recuento. El reclamo tiene un testigo, el {@code next_attempt_at} que deja en la fila
+ * {@code IN_PROGRESS} (hasta cuando es invisible): renovarlo y cerrar la entrega (enviada,
+ * reprogramada, muerta, omitida) llevan ese testigo en su {@code where}, asi que quien perdio el
+ * reclamo (vencio y otro despachador la reclamo) escribe 0 filas. Las inserciones son {@code on conflict do nothing} sobre los indices unicos parciales,
  * que son la idempotencia por notificacion, destinatario y canal.
  */
 public interface DeliveryRepository extends JpaRepository<Delivery, UUID>, JpaSpecificationExecutor<Delivery> {
@@ -78,8 +81,13 @@ public interface DeliveryRepository extends JpaRepository<Delivery, UUID>, JpaSp
             """, nativeQuery = true)
     List<UUID> findDueIdsForUpdate(@Param("now") Instant now, @Param("limit") int limit);
 
-    /** Reclama las filas encontradas: cuenta el intento y las oculta hasta que venza la visibilidad. */
-    @Modifying
+    /**
+     * Reclama las filas encontradas: cuenta el intento y las oculta hasta que venza la visibilidad.
+     * {@code visibleAgainAt} es desde ahora el testigo del reclamo. Vacia el contexto de persistencia
+     * (tras volcarlo): quien lee las filas a continuacion tiene que ver el testigo que acaba de
+     * quedar en ellas, no una entidad cargada antes en la misma transaccion.
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = """
             update delivery
                set status = 'IN_PROGRESS', attempts = attempts + 1, claimed_at = now(),
@@ -88,30 +96,45 @@ public interface DeliveryRepository extends JpaRepository<Delivery, UUID>, JpaSp
             """, nativeQuery = true)
     int claim(@Param("ids") Collection<UUID> ids, @Param("visibleAgainAt") Instant visibleAgainAt);
 
+    /**
+     * Renueva un reclamo que sigue siendo de quien lo pide: la fila sigue {@code IN_PROGRESS} con su
+     * testigo. 0 filas: el reclamo vencio y otro despachador la tiene (o ya la cerro); no es suya.
+     */
+    @Modifying
+    @Query(value = """
+            update delivery
+               set next_attempt_at = :newClaimedUntil, updated_at = now()
+             where id = :id and status = 'IN_PROGRESS' and next_attempt_at = :claimedUntil
+            """, nativeQuery = true)
+    int renewClaim(@Param("id") UUID id, @Param("claimedUntil") Instant claimedUntil,
+                   @Param("newClaimedUntil") Instant newClaimedUntil);
+
     @Modifying
     @Query(value = """
             update delivery
                set status = 'SENT', sent_at = now(), last_error = null, updated_at = now()
-             where id = :id and status = 'IN_PROGRESS'
+             where id = :id and status = 'IN_PROGRESS' and next_attempt_at = :claimedUntil
             """, nativeQuery = true)
-    int markSent(@Param("id") UUID id);
+    int markSent(@Param("id") UUID id, @Param("claimedUntil") Instant claimedUntil);
 
     /** Un fallo con intentos por delante: vuelve a PENDING para cuando toque. */
     @Modifying
     @Query(value = """
             update delivery
                set status = 'PENDING', next_attempt_at = :nextAttemptAt, last_error = :error, updated_at = now()
-             where id = :id and status = 'IN_PROGRESS'
+             where id = :id and status = 'IN_PROGRESS' and next_attempt_at = :claimedUntil
             """, nativeQuery = true)
-    int reschedule(@Param("id") UUID id, @Param("nextAttemptAt") Instant nextAttemptAt, @Param("error") String error);
+    int reschedule(@Param("id") UUID id, @Param("claimedUntil") Instant claimedUntil,
+                   @Param("nextAttemptAt") Instant nextAttemptAt, @Param("error") String error);
 
     @Modifying
     @Query(value = """
             update delivery
                set status = cast(:status as delivery_status), last_error = :reason, updated_at = now()
-             where id = :id and status = 'IN_PROGRESS'
+             where id = :id and status = 'IN_PROGRESS' and next_attempt_at = :claimedUntil
             """, nativeQuery = true)
-    int settle(@Param("id") UUID id, @Param("status") String status, @Param("reason") String reason);
+    int settle(@Param("id") UUID id, @Param("claimedUntil") Instant claimedUntil, @Param("status") String status,
+               @Param("reason") String reason);
 
     /** Desde la administracion: una FAILED o SKIPPED vuelve a la cola con los intentos a cero. */
     @Modifying

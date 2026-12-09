@@ -55,6 +55,7 @@ import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -376,6 +377,57 @@ class NotificationInboxDataJpaTest extends PostgreSQLTestContainer {
         verify(activityIngestor, never()).ingest(any());
         assertEquals(1, deliveryRepository.countGroupedByStatus().size());
         assertEquals(DeliveryStatus.SKIPPED, deliveryRepository.countGroupedByStatus().getFirst().getStatus());
+    }
+
+    /**
+     * El reclamo tiene un testigo (hasta cuando es invisible) y todo lo que hace su dueno lo lleva en
+     * su {@code where}. Un despachador reclama, su reclamo vence mientras la entrega espera su turno
+     * y otro la reclama: el primero ya no la renueva ni escribe su resultado, y el segundo si. Sin el
+     * testigo, las marcas solo miraban {@code IN_PROGRESS} y el primero cerraba la entrega del
+     * segundo, o la devolvia a PENDING mientras el segundo la enviaba.
+     */
+    @Test
+    void aDispatcherWhoseClaimExpiredAndWasTakenByAnotherNeitherRenewsItNorRecordsAnOutcome() {
+        create("r", ActivitySeverity.CRITICAL, List.of(OPS), List.of("email"));
+        flushAndClear();
+        Delivery first = relay.claimDue(10).getFirst();
+        flushAndClear();
+        // Pasa el plazo de visibilidad: el mismo reclamo, vencido hace un segundo, en la fila y en quien lo tiene.
+        Instant expired = Instant.now().minusSeconds(1).truncatedTo(ChronoUnit.MICROS);
+        entityManager.createNativeQuery("update delivery set next_attempt_at = :expired where id = :id")
+                .setParameter("expired", expired).setParameter("id", first.getId()).executeUpdate();
+        first.setNextAttemptAt(expired);
+
+        Delivery second = relay.claimDue(10).getFirst();
+        flushAndClear();
+        assertEquals(first.getId(), second.getId(), "vencido el reclamo, la reclama otro despachador");
+        assertEquals(2, second.getAttempts());
+        assertTrue(second.getNextAttemptAt().isAfter(expired), "con su propio testigo");
+
+        assertFalse(relay.renewClaim(first), "ya no es suya: no la envia");
+        assertEquals(expired, first.getNextAttemptAt(), "y su testigo no cambia");
+        assertFalse(relay.markSent(first));
+        assertFalse(relay.reschedule(first, Instant.now().plusSeconds(3600), "smtp down"));
+        assertFalse(relay.markSkipped(first, "channel email is not enabled on this instance"));
+        assertFalse(relay.markDead(first, "smtp down for good"));
+        verify(activityIngestor, never()).ingest(any());
+        assertEquals(0, relay.expand(first, List.of()), "ni la da por expandida");
+        flushAndClear();
+        Delivery untouched = deliveryRepository.findById(first.getId()).orElseThrow();
+        assertEquals(DeliveryStatus.IN_PROGRESS, untouched.getStatus(), "sigue siendo del segundo");
+        assertEquals(second.getNextAttemptAt(), untouched.getNextAttemptAt());
+        assertNull(untouched.getLastError());
+        entityManager.clear();
+
+        Instant claimedUntil = second.getNextAttemptAt();
+        assertTrue(relay.renewClaim(second), "el dueno la renueva justo antes de enviar");
+        assertFalse(second.getNextAttemptAt().isBefore(claimedUntil), "un reclamo nunca se acorta");
+        assertTrue(relay.claimDue(10).isEmpty(), "renovada: sigue invisible para los demas");
+        assertTrue(relay.markSent(second));
+        assertFalse(relay.markSent(second), "cerrada: ya no hay reclamo");
+        assertFalse(relay.renewClaim(second));
+        flushAndClear();
+        assertEquals(DeliveryStatus.SENT, deliveryRepository.findById(first.getId()).orElseThrow().getStatus());
     }
 
     // --- soporte ---

@@ -105,3 +105,26 @@ Keycloak, envía, y marca `SENT`, reprograma con espera exponencial o, agotados 
 hora y dirección, `SKIPPED` con su motivo. Los índices únicos parciales por audiencia y por
 destinatario son la idempotencia: reintentar no manda dos veces. Keycloak caído solo retrasa el
 correo.
+
+**El reclamo tiene un testigo.** Un lote (50) se reclama entero, con un plazo de visibilidad
+(`claim-visibility-timeout`, 5 min), y se trabaja de una en una; y en cada instancia corren dos
+despachadores (el planificado y el inmediato), más los de las demás instancias. Una entrega que espera
+su turno detrás de un Keycloak o un SMTP lentos puede ver vencer su reclamo: otro despachador la
+reclama, y sin más el primero la enviaba también al llegarle el turno. El testigo es el
+`next_attempt_at` que el reclamo deja en la fila `IN_PROGRESS` (hasta cuándo es invisible, recortado
+a microsegundos, que es lo que guarda PostgreSQL), como en el outbox de los hermanos:
+
+- justo antes de trabajar cada entrega (expandir o enviar) el despachador **renueva** su reclamo con
+  un `UPDATE` condicionado al testigo (`DeliveryRepository.renewClaim`): un plazo entero desde ahora,
+  nunca más corto. 0 filas: ya no es suya, y **ni se expande ni se envía**; si no se puede saber (la
+  base no contesta), tampoco;
+- el resultado (`SENT`, reprogramada, `FAILED`, `SKIPPED`) se escribe **con la misma condición**: el
+  que perdió el reclamo no cierra ni devuelve a `PENDING` la entrega que otro está enviando, y una
+  entrega que no es suya no deja su `system.delivery.dead`;
+- una enviada cuya marca no se pudo escribir no se reprograma (sería pedir el segundo envío): vuelve
+  al vencer su reclamo. Es el «al menos una vez» que queda: un envío que dura más que el plazo recién
+  renovado, o una base que cae entre el envío y la marca;
+- las filas por destinatario de una audiencia son idempotentes, así que se insertan aunque el reclamo
+  de la audiencia se haya perdido entre resolverla y expandirla; la de audiencia la cierra su dueño.
+
+El resumen de cada lote cuenta las perdidas (`lost`), y cada una deja un WARN.

@@ -16,6 +16,7 @@ import jakarta.validation.Validation;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.core.PropertyReferenceException;
 import org.springframework.data.core.TypeInformation;
@@ -25,6 +26,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
@@ -174,6 +176,26 @@ class GlobalExceptionHandlerTest {
         ResponseEntity<ApiErrorResponse> sort = handler.handleInvalidSort(new InvalidSortException("payload"), request);
         assertEquals("REQ-400", codeOf(sort, HttpStatus.BAD_REQUEST));
         assertEquals(List.of(new ValidationError("sort", "unsupported property 'payload'")), sort.getBody().validationErrors());
+    }
+
+    /**
+     * Sin conexion del pool a tiempo (Hikari se rinde a los 10 s) o con la base caida: es transitorio y
+     * no es culpa de la peticion, asi que 503 con Retry-After y no el 500 del manejador general.
+     */
+    @Test
+    void aRequestThatGetsNoDatabaseConnectionInTimeIs503WithRetryAfterAndNotA500() {
+        MockHttpServletRequest request = request("GET", "/api/v1/notifications/inbox");
+
+        ResponseEntity<ApiErrorResponse> exhausted = handler.handleDatabaseUnavailable(
+                new CannotCreateTransactionException("Could not open JPA EntityManager for transaction",
+                        new java.sql.SQLTransientConnectionException("HikariPool-1 - Connection is not available, request timed out after 10000ms")),
+                request);
+        assertEquals("APP-503", codeOf(exhausted, HttpStatus.SERVICE_UNAVAILABLE));
+        assertEquals("1", exhausted.getHeaders().getFirst("Retry-After"));
+        assertTrue(!exhausted.getBody().message().contains("Hikari"), "el detalle del pool no sale al cliente");
+
+        assertEquals("APP-503", codeOf(handler.handleDatabaseUnavailable(new DataAccessResourceFailureException("database is down"), request),
+                HttpStatus.SERVICE_UNAVAILABLE));
     }
 
     private static String codeOf(ResponseEntity<ApiErrorResponse> response, HttpStatus expected) {
