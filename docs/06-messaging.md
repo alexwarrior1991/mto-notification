@@ -375,7 +375,9 @@ está en su DLQ y se reprocesa desde ella (*Las DLQ*). Releerlo por el solape no
 los `terminal` (agotó sus intentos): un `terminal` que sube es un evento que no va a entrar solo.
 
 Todo el HTTP corre fuera de transacción, con la cuenta de servicio `mto-notification-svc`
-(`client_credentials`, `view-events`) y el circuito `keycloak`.
+(`client_credentials`, `view-events`) y el circuito `keycloak`. El token se pide con plazo
+(`app.keycloak.http.token-*`: 2 s de conexión, 5 s de respuesta) y un 404 no cuenta en el circuito
+(`docs/01-architecture.md`, *Plazos*).
 
 | Evento de Keycloak | Tipo | Notas |
 |---|---|---|

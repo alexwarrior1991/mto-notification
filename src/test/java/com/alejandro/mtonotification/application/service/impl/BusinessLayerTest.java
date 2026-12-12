@@ -1142,8 +1142,14 @@ class BusinessLayerTest {
         private final Notification notification = Notification.builder().ruleKey("r").category(ActivityCategory.ACCESS)
                 .severity(ActivitySeverity.CRITICAL).title("t").build();
 
+        /** Salvo que el caso diga otra cosa, cada reclamo sigue siendo de este despachador y cada marca se escribe. */
         private DeliveryDispatcherImpl dispatcher() {
             when(email.channel()).thenReturn("email");
+            when(relay.renewClaim(any())).thenReturn(true);
+            when(relay.markSent(any())).thenReturn(true);
+            when(relay.reschedule(any(), any(), anyString())).thenReturn(true);
+            when(relay.markDead(any(), anyString())).thenReturn(true);
+            when(relay.markSkipped(any(), anyString())).thenReturn(true);
             return new DeliveryDispatcherImpl(relay, resolver, List.of(email), new DeliveryRetryPolicy(properties()), properties());
         }
 
@@ -1215,6 +1221,87 @@ class BusinessLayerTest {
             when(relay.isOverHourlyLimit("email", "ops@mto.local", 20)).thenReturn(true);
 
             assertEquals(1, dispatcher().dispatchDue().skipped());
+        }
+
+        /**
+         * Un lote se reclama entero y se trabaja de una en una: mientras la primera esperaba a su
+         * canal, el reclamo de la segunda vencio y el otro despachador (el inmediato de esta instancia,
+         * o el de otra) la reclamo. El reclamo se renueva, condicionado a su testigo, justo antes de
+         * cada envio, y la que ya no es de este despachador no se envia ni se marca: sin eso salian
+         * dos correos.
+         */
+        @Test
+        void aDeliveryWhoseClaimIsNoLongerOfThisDispatcherIsNeitherSentNorMarked() throws Exception {
+            Delivery mine = delivery(DeliveryScope.RECIPIENT, 1);
+            Delivery taken = delivery(DeliveryScope.RECIPIENT, 1);
+            taken.setRecipient("otra@mto.local");
+            DeliveryDispatcherImpl dispatcher = dispatcher();
+            when(relay.claimDue(anyInt())).thenReturn(List.of(mine, taken), List.of());
+            when(relay.loadNotification(any())).thenReturn(Optional.of(notification));
+            when(relay.renewClaim(taken)).thenReturn(false);
+
+            DeliveryDispatcher.DispatchSummary summary = dispatcher.dispatchDue();
+
+            assertEquals(2, summary.claimed());
+            assertEquals(1, summary.sent());
+            assertEquals(1, summary.lost());
+            org.mockito.InOrder order = org.mockito.Mockito.inOrder(relay, email);
+            order.verify(relay).renewClaim(mine);
+            order.verify(email).send(eq(notification), eq(new Recipient("ops", "ops@mto.local")));
+            order.verify(relay).markSent(mine);
+            verify(email, never()).send(any(), eq(new Recipient("ops", "otra@mto.local")));
+            verify(relay, never()).loadNotification(taken);
+            verify(relay, never()).markSent(taken);
+            verify(relay, never()).reschedule(eq(taken), any(), anyString());
+            verify(relay, never()).markSkipped(eq(taken), anyString());
+        }
+
+        /** Lo mismo con una audiencia: la que ya no es suya no se resuelve contra Keycloak ni se expande. */
+        @Test
+        void anAudienceWhoseClaimWasLostIsNotExpandedAndOneThatCannotBeRenewedIsLeftAlone() throws Exception {
+            Delivery audience = delivery(DeliveryScope.AUDIENCE, 1);
+            Delivery unknown = delivery(DeliveryScope.RECIPIENT, 1);
+            DeliveryDispatcherImpl dispatcher = dispatcher();
+            when(relay.claimDue(anyInt())).thenReturn(List.of(audience, unknown), List.of());
+            when(relay.loadNotification(any())).thenReturn(Optional.of(notification));
+            when(relay.renewClaim(audience)).thenReturn(false);
+            // Sin saber si el reclamo sigue siendo suyo (la base no contesta) tampoco se envia.
+            when(relay.renewClaim(unknown)).thenThrow(new IllegalStateException("database is down"));
+
+            DeliveryDispatcher.DispatchSummary summary = dispatcher.dispatchDue();
+
+            assertEquals(2, summary.lost());
+            assertEquals(0, summary.expanded() + summary.sent() + summary.rescheduled() + summary.dead() + summary.skipped());
+            verify(resolver, never()).resolve(any());
+            verify(relay, never()).expand(any(), any());
+            verify(email, never()).send(any(), any());
+        }
+
+        /**
+         * El resultado tambien se apunta condicionado al reclamo: un fallo cuya fila ya no es de este
+         * despachador no la devuelve a PENDING (la pondria en manos de un tercero mientras su dueno
+         * la envia) y cuenta como perdida; y una enviada que no se pudo marcar no se reprograma.
+         */
+        @Test
+        void anOutcomeThatCouldNotBeRecordedBecauseTheClaimWasLostIsCountedAsLostAndASentOneIsNeverRescheduled() throws Exception {
+            Delivery failed = delivery(DeliveryScope.RECIPIENT, 1);
+            Delivery sent = delivery(DeliveryScope.RECIPIENT, 1);
+            sent.setRecipient("otra@mto.local");
+            DeliveryDispatcherImpl dispatcher = dispatcher();
+            when(relay.claimDue(anyInt())).thenReturn(List.of(failed, sent), List.of());
+            when(relay.loadNotification(any())).thenReturn(Optional.of(notification));
+            org.mockito.Mockito.doThrow(new IllegalStateException("smtp down")).when(email)
+                    .send(any(), eq(new Recipient("ops", "ops@mto.local")));
+            when(relay.reschedule(eq(failed), any(), anyString())).thenReturn(false);
+            when(relay.markSent(sent)).thenThrow(new IllegalStateException("database is down"));
+
+            DeliveryDispatcher.DispatchSummary summary = dispatcher.dispatchDue();
+
+            assertEquals(1, summary.lost());
+            assertEquals(0, summary.rescheduled());
+            assertEquals(1, summary.sent(), "se envio: lo que fallo es la marca");
+            verify(relay, never()).reschedule(eq(sent), any(), anyString());
+            verify(relay, never()).markDead(eq(sent), anyString());
         }
 
         @Test

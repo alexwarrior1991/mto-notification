@@ -37,7 +37,7 @@ import org.springframework.util.StringUtils;
 @Configuration
 @EnableWebSecurity
 @EnableMethodSecurity
-@EnableConfigurationProperties(SecurityProperties.class)
+@EnableConfigurationProperties({SecurityProperties.class, KeycloakHttpProperties.class})
 public class SecurityConfiguration {
 
     /** Raíz de los recursos de negocio. Coincide con el {@code @RequestMapping} de cada controlador. */
@@ -133,14 +133,20 @@ public class SecurityConfiguration {
      * .well-known/openid-configuration}. Con el JWK Set la descarga es perezosa —la primera vez que
      * llega un token— y un reinicio simultáneo de los dos servicios deja de ser un fallo de
      * arranque.
+     *
+     * <p>La descarga lleva plazo ({@code app.keycloak.http.jwk-set-*}): sin {@code restOperations}
+     * el decodificador espera 30 s de conexión y 30 s de lectura, el doble de lo que el gateway
+     * espera por la petición entera.</p>
      */
     @Bean
-    public JwtDecoder jwtDecoder(OAuth2ResourceServerProperties properties) {
+    public JwtDecoder jwtDecoder(OAuth2ResourceServerProperties properties, KeycloakHttpProperties httpProperties) {
         OAuth2ResourceServerProperties.Jwt jwtProperties = properties.getJwt();
         String issuerUri = jwtProperties.getIssuerUri();
 
         NimbusJwtDecoder jwtDecoder = NimbusJwtDecoder
                 .withJwkSetUri(resolveJwkSetUri(jwtProperties))
+                .restOperations(KeycloakHttpClients.jwkSetRestOperations(
+                        httpProperties.jwkSetConnectTimeout(), httpProperties.jwkSetReadTimeout()))
                 .build();
 
         // Se parte del validador por defecto en vez de reemplazarlo: incluye la comprobación de

@@ -29,6 +29,9 @@ spring:
   datasource:
     hikari:
       maximum-pool-size: ${DATABASE_POOL_MAX_SIZE:10}
+      # Cuanto espera una peticion por una conexion del pool: por debajo de los 15 s que el gateway
+      # espera por la peticion entera (Hikari espera 30 s por defecto). Agotado, es 503 APP-503.
+      connection-timeout: ${DATABASE_POOL_CONNECTION_TIMEOUT:10000}
   # La API es un resource server: no emite tokens ni guarda usuarios, solo valida los que emite
   # Keycloak. El JWK Set se descarga de forma perezosa, con lo que un Keycloak que aun no responde
   # no impide arrancar.
@@ -306,6 +309,15 @@ app:
     base-url: ${KEYCLOAK_AUTH_SERVER_URL:http://auth.mto.local:8082}
     realm: ${KEYCLOAK_REALM:mto}
     client-registration-id: mto-services
+    # Los plazos de las dos llamadas a Keycloak que hace Spring Security por su cuenta: pedir el token
+    # de la cuenta de servicio (sin esto, ninguno) y descargar el JWK Set con el que se validan los
+    # JWT (sin esto, 30 s y 30 s). Un plazo a cero o negativo impide arrancar.
+    http:
+      token-connect-timeout: ${KEYCLOAK_TOKEN_CONNECT_TIMEOUT:2s}
+      token-read-timeout: ${KEYCLOAK_TOKEN_READ_TIMEOUT:5s}
+      jwk-set-connect-timeout: ${KEYCLOAK_JWK_SET_CONNECT_TIMEOUT:2s}
+      jwk-set-read-timeout: ${KEYCLOAK_JWK_SET_READ_TIMEOUT:3s}
+    # Un 404 (ese rol, ese cliente o ese usuario no existe) no cuenta en el circuito: es una respuesta.
     circuit-breaker:
       sliding-window-size: 10
       minimum-number-of-calls: 5

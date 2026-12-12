@@ -109,5 +109,6 @@ parámetros (`size` como mucho 100), `sort=campo,asc`; un `sort` fuera de la lis
 | `DLV-409`, `SRC-409`, `APP-409` | La entrega no admite el reintento; el broker está apagado o la DLQ no existe; una restricción de la base |
 | `NTF-422`, `APP-422` | Bien formado, pero nombra algo que este servicio no resuelve |
 | `NTF-503`, `SRC-503` | El directorio (Keycloak) o RabbitMQ no responden; transitorio |
+| `APP-503` | No hubo conexión con la base a tiempo (el pool agotado tras `DATABASE_POOL_CONNECTION_TIMEOUT`, o la base caída); transitorio, con `Retry-After: 1` |
 | `VAL-001`, `BUS-001` | Una regla de negocio (`category=ACCESS` en `/activity`, una IP que no es un literal) |
 | `APP-500` | Inesperado; el detalle queda en el log con el `correlationId` |

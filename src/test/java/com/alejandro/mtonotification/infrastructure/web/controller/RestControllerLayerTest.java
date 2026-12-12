@@ -68,6 +68,7 @@ import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
+import org.springframework.transaction.CannotCreateTransactionException;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -153,6 +154,18 @@ class RestControllerLayerTest {
         assertEquals(1, pageable.getValue().getPageNumber());
         assertEquals(5, pageable.getValue().getPageSize());
         assertEquals(Sort.Direction.ASC, pageable.getValue().getSort().getOrderFor("severity").getDirection());
+    }
+
+    /** El pool agotado llega al cliente como 503 APP-503 con Retry-After, por el advice real, no como 500. */
+    @Test
+    void aRequestThatGetsNoDatabaseConnectionInTimeIs503WithRetryAfterAndNotA500() throws Exception {
+        when(inboxQueryService.unreadCount()).thenThrow(new CannotCreateTransactionException("Could not open JPA EntityManager for transaction",
+                new java.sql.SQLTransientConnectionException("HikariPool-1 - Connection is not available, request timed out after 10000ms")));
+
+        mockMvc.perform(get(INBOX + "/unread-count").with(role(SecurityRoles.NOTIFICATION_INBOX)))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(header().string("Retry-After", "1"))
+                .andExpect(jsonPath("$.errorCode").value("APP-503"));
     }
 
     @Test

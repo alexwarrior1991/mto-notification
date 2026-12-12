@@ -15,6 +15,7 @@ import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.core.PropertyReferenceException;
 import org.springframework.http.HttpMethod;
@@ -23,6 +24,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
+import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.validation.ObjectError;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
@@ -98,6 +100,20 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiErrorResponse> handleBrokerUnavailable(BrokerUnavailableException exception, HttpServletRequest request) {
         LOGGER.warn("Broker unavailable for {} {}: {}", request.getMethod(), request.getRequestURI(), exception.getMessage());
         return businessResponse(exception, HttpStatus.SERVICE_UNAVAILABLE, request);
+    }
+
+    /**
+     * Returns 503 because no database connection could be had in time (the pool is exhausted and
+     * Hikari gave up after {@code connection-timeout}, or the database is down). It is transient and
+     * not a fault of the request, so it must not surface as a 500.
+     */
+    @ExceptionHandler({CannotCreateTransactionException.class, DataAccessResourceFailureException.class})
+    public ResponseEntity<ApiErrorResponse> handleDatabaseUnavailable(Exception exception, HttpServletRequest request) {
+        LOGGER.warn("Database unavailable for {} {}: {}", request.getMethod(), request.getRequestURI(), exception.toString());
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .header("Retry-After", "1")
+                .body(errorResponse(HttpStatus.SERVICE_UNAVAILABLE, "The database did not answer in time; try again in a moment",
+                        "APP-503", List.of(), request));
     }
 
     /**

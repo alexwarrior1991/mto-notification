@@ -77,6 +77,14 @@ programados (el lector de Keycloak, el cierre de ráfagas, el despachador y la p
 de `SPRING_TASK_SCHEDULING_POOL_SIZE` (4) hilos, virtuales o de plataforma según la bandera, para que
 ninguno espere a otro.
 
+Nada espera a Keycloak ni a una conexión más de lo que el gateway espera por la petición (15 s). Una
+petición espera una conexión del pool `DATABASE_POOL_CONNECTION_TIMEOUT` (10000 ms) y, agotado, la
+respuesta es 503 `APP-503` con `Retry-After`, no un 500. El token de la cuenta de servicio se pide con
+`KEYCLOAK_TOKEN_CONNECT_TIMEOUT` (2 s) y `KEYCLOAK_TOKEN_READ_TIMEOUT` (5 s) —el cliente de token de
+Spring Security no trae plazo— y el JWK Set con el que se validan los JWT se descarga con
+`KEYCLOAK_JWK_SET_CONNECT_TIMEOUT` (2 s) y `KEYCLOAK_JWK_SET_READ_TIMEOUT` (3 s), en vez de sus 30 s y
+30 s; un plazo a cero impide arrancar.
+
 Interruptores: `APP_RABBITMQ_ENABLED=false` arranca sin broker, `APP_RABBITMQ_QUEUES_TYPE=quorum`
 declara las colas de las fuentes y sus DLQ como quorum, para un RabbitMQ en clúster como en OpenShift
 (`classic` por defecto; una cola ya creada hay que borrarla para cambiarle el tipo;

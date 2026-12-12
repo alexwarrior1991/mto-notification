@@ -149,6 +149,10 @@ class MtoNotificationApplicationTests extends PostgreSQLTestContainer {
                 .forEach(defaults.getPropertySources()::addLast);
         assertEquals(10, defaults.getProperty("spring.datasource.hikari.maximum-pool-size", Integer.class),
                 "el valor por defecto de DATABASE_POOL_MAX_SIZE");
+        // Una peticion espera una conexion menos de lo que el gateway espera por ella (15 s): con los
+        // 30 s por defecto de Hikari el gateway ya habia cortado y la peticion seguia en cola.
+        assertEquals(10_000, context.getBean(DataSource.class).unwrap(HikariDataSource.class).getConnectionTimeout(),
+                "DATABASE_POOL_CONNECTION_TIMEOUT");
         assertEquals(4, defaults.getProperty("spring.task.scheduling.pool.size", Integer.class),
                 "el pool de los @Scheduled, el de SchedulingConfiguration, con hilos virtuales y sin ellos");
     }
