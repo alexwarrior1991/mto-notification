@@ -1,5 +1,7 @@
 package com.alejandro.mtonotification.configuration.keycloak;
 
+import com.alejandro.mtonotification.configuration.security.KeycloakHttpClients;
+import com.alejandro.mtonotification.configuration.security.KeycloakHttpProperties;
 import com.alejandro.mtonotification.infrastructure.keycloak.RestKeycloakDirectoryClient;
 import com.alejandro.mtonotification.infrastructure.keycloak.RestKeycloakEventsClient;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
@@ -19,6 +21,7 @@ import org.springframework.security.oauth2.client.OAuth2AuthorizedClient;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClientManager;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClientService;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -29,7 +32,7 @@ import tools.jackson.databind.json.JsonMapper;
  * despachador, sin peticion. Mismo patron que mto-maintenance hacia mto-stock.
  */
 @Configuration
-@EnableConfigurationProperties(KeycloakProperties.class)
+@EnableConfigurationProperties({KeycloakProperties.class, KeycloakHttpProperties.class})
 public class KeycloakClientConfiguration {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(KeycloakClientConfiguration.class);
@@ -41,13 +44,14 @@ public class KeycloakClientConfiguration {
 
     @Bean
     public RestClient keycloakRestClient(RestClient.Builder builder, KeycloakProperties properties,
+                                         KeycloakHttpProperties httpProperties,
                                          ObjectProvider<ClientRegistrationRepository> clientRegistrations,
                                          ObjectProvider<OAuth2AuthorizedClientService> authorizedClients) {
         RestClient.Builder keycloakBuilder = builder.clone().baseUrl(properties.adminRealmUrl());
         ClientRegistrationRepository registrations = clientRegistrations.getIfAvailable();
         OAuth2AuthorizedClientService clients = authorizedClients.getIfAvailable();
         OAuth2AuthorizedClientManager manager = registrations == null || clients == null ? null
-                : new AuthorizedClientServiceOAuth2AuthorizedClientManager(registrations, clients);
+                : tokenManager(registrations, clients, httpProperties);
         if (manager == null) {
             LOGGER.warn("No OAuth2 client registration is configured: calls to the Keycloak Admin API will go out without a bearer token");
         } else {
@@ -65,6 +69,21 @@ public class KeycloakClientConfiguration {
         return keycloakBuilder.build();
     }
 
+    /**
+     * El gestor de tokens de la cuenta de servicio, con el endpoint de token bajo plazo
+     * ({@code app.keycloak.http.token-*}): el cliente de token por defecto de Spring Security no tiene
+     * ninguno, y a un Keycloak que acepta la conexion y no contesta solo lo cortaba el TimeLimiter del
+     * circuito, a sus 15 s y contando como una caida de la Admin API.
+     */
+    private static OAuth2AuthorizedClientManager tokenManager(ClientRegistrationRepository registrations,
+                                                              OAuth2AuthorizedClientService clients,
+                                                              KeycloakHttpProperties httpProperties) {
+        AuthorizedClientServiceOAuth2AuthorizedClientManager manager =
+                new AuthorizedClientServiceOAuth2AuthorizedClientManager(registrations, clients);
+        manager.setAuthorizedClientProvider(KeycloakHttpClients.clientCredentialsProvider(httpProperties));
+        return manager;
+    }
+
     /** Umbrales del circuito 'keycloak', desde {@code app.keycloak.circuit-breaker}. */
     @Bean
     public Customizer<Resilience4JCircuitBreakerFactory> keycloakCircuitBreakerCustomizer(KeycloakProperties properties) {
@@ -77,6 +96,10 @@ public class KeycloakClientConfiguration {
                         .failureRateThreshold(settings.failureRateThreshold())
                         .waitDurationInOpenState(settings.waitDurationInOpenState())
                         .automaticTransitionFromOpenToHalfOpenEnabled(true)
+                        // Un 404 es una respuesta de Keycloak (ese rol, ese cliente o ese usuario no
+                        // existe), no una caida: ni suma fallos ni exitos. Contandolos, unas audiencias
+                        // que nombran un rol borrado abrian el circuito y paraban al lector de eventos.
+                        .ignoreExceptions(HttpClientErrorException.NotFound.class)
                         .build())
                 .timeLimiterConfig(TimeLimiterConfig.custom()
                         .timeoutDuration(settings.timeout())

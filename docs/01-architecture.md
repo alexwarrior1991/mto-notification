@@ -76,5 +76,31 @@ Reglas que mantienen honestas las capas:
   el executor de Resilience4j es un pool de plataforma que la bandera no toca. El límite real pasa a
   ser el pool de conexiones, a la vista en `DATABASE_POOL_MAX_SIZE` (10). El despacho inmediato
   (`delivery-dispatch`) sigue siendo un solo hilo a propósito: funde las peticiones seguidas.
+- **Plazos**: nada espera más de lo que el gateway espera por la petición entera (15 s).
+  - *Una conexión del pool*: `spring.datasource.hikari.connection-timeout`
+    (`DATABASE_POOL_CONNECTION_TIMEOUT`, 10000 ms; Hikari espera 30 s por defecto). Agotado, o con la
+    base caída, la respuesta es 503 `APP-503` con `Retry-After: 1` (`GlobalExceptionHandler`:
+    `CannotCreateTransactionException` y `DataAccessResourceFailureException`), no un 500.
+  - *El token de la cuenta de servicio*: el cliente de token por defecto de Spring Security no tiene
+    plazo, y a un Keycloak que acepta la conexión y no contesta solo lo cortaba el `TimeLimiter` del
+    circuito, a sus 15 s. `KeycloakHttpClients` (el mismo de `mto-resources`) repite el `RestClient`
+    por defecto —el formulario, la respuesta de token y el manejador de errores de OAuth2— con
+    `app.keycloak.http.token-connect-timeout` (2 s) y `token-read-timeout` (5 s). El plazo vencido sale
+    como `OAuth2AuthorizationException`, que el circuito cuenta como fallo y quien llama ve como
+    `DirectoryUnavailableException`.
+  - *El JWK Set*: `NimbusJwtDecoder` lo descarga con `app.keycloak.http.jwk-set-connect-timeout` (2 s)
+    y `jwk-set-read-timeout` (3 s) en vez de sus 30 s y 30 s, con los mismos validadores y la misma
+    carga perezosa. Un plazo a cero o negativo impide arrancar (`KeycloakHttpProperties`). No se sirve
+    el JWK Set cacheado cuando Keycloak no contesta: Spring Security 7.1 no da una API limpia para
+    ello (habría que montar a mano el `JWKSource` de Nimbus, con su cliente, su caché y su selección
+    de algoritmos).
+  - *El circuito `keycloak` no cuenta los 404*: «ese rol, ese cliente o ese usuario no existe» es una
+    respuesta de Keycloak, no una caída (`ignoreExceptions(HttpClientErrorException.NotFound)`), así
+    que ni suma fallos ni éxitos. Contándolos, unas audiencias que nombran un rol borrado abrían el
+    circuito y paraban también al lector de eventos.
+  - *Sin `lock_timeout` global*: las esperas en cerrojos de este servicio son cortas y queridas (dos
+    entregas del mismo mensaje esperan en el índice único del inbox a que la primera termine; el
+    despachador y la purga no esperan: `skip locked`), y un plazo global convertiría la segunda
+    entrega de un mensaje en un fallo que va a la DLQ.
 - **Trazas**: `spring-boot-starter-opentelemetry` hacia el colector de `mto-platform`, incluida la
   traza que llega en las cabeceras de RabbitMQ.

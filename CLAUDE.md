@@ -36,7 +36,8 @@ TEST_DATABASE_USERNAME=... TEST_DATABASE_PASSWORD=... ./mvnw verify   # sin Dock
 
 Entorno local: `cd ../mto-platform && docker compose --profile all up -d && ./keycloak/apply-partials.sh`.
 Hilos virtuales activos (`SPRING_THREADS_VIRTUAL_ENABLED`): el límite es el pool de conexiones
-(`DATABASE_POOL_MAX_SIZE`, 10), el circuito `keycloak` llama en un hilo virtual
+(`DATABASE_POOL_MAX_SIZE`, 10; una petición espera una conexión `DATABASE_POOL_CONNECTION_TIMEOUT`,
+10000 ms, bajo los 15 s del gateway, y después es 503 `APP-503`), el circuito `keycloak` llama en un hilo virtual
 (`KeycloakCircuitBreakerExecutorConfiguration`) y los `@Scheduled` corren en un pool de 4
 (`SchedulingConfiguration`, `SPRING_TASK_SCHEDULING_POOL_SIZE`), virtuales o no, porque el
 planificador de Boot con hilos virtuales corre todos los `fixedDelay` en un solo hilo y se esperarían.
@@ -182,6 +183,21 @@ totalPages, first, last}}` vía `PageMapper`; un `sort` desconocido es 400 `REQ-
   el del jefe de construcción: una regla que nombre a uno nombra al otro, con la misma condición
   (`RulesConfigurationTest`). Ningún otro puesto es audiencia por su perfil: trabajan por EP, y eso
   espera a las audiencias por equipo o zona (`docs/06-messaging.md`, *Las reglas de esta fase*).
+- **Una entrega se envía solo con su reclamo vigente.** El testigo del reclamo es el `next_attempt_at`
+  de la fila `IN_PROGRESS`. Un lote se reclama entero y se trabaja de una en una, con dos despachadores
+  por instancia (el planificado y el inmediato) y los de las demás: justo antes de expandir o enviar
+  cada entrega se renueva su reclamo condicionado al testigo (`DeliveryRelayService.renewClaim`; 0 filas
+  o no poder saberlo = no es suya, no se envía), y el resultado (`markSent`, `reschedule`, `settle`) se
+  escribe con la misma condición. Una enviada que no se pudo marcar nunca se reprograma. Una escritura
+  nueva sobre una entrega reclamada lleva el testigo en su `where` (`docs/02-domain-model.md`, *Entrega*;
+  `NotificationInboxDataJpaTest`, `BusinessLayerTest`).
+- **Nada espera a Keycloak sin plazo, y un 404 no es una caída.** El token de la cuenta de servicio y
+  el JWK Set se piden con los plazos de `app.keycloak.http.*` (`KeycloakHttpProperties`,
+  `KeycloakHttpClients`, las mismas clases que `mto-resources`): `setRestClient` sustituye el cliente de
+  token entero, así que lleva los dos conversores y el manejador de errores de OAuth2 del de por
+  defecto. El circuito `keycloak` ignora `HttpClientErrorException.NotFound` (un rol, un cliente o un
+  usuario que no existe es una respuesta); lo demás, también el plazo del token, cuenta
+  (`KeycloakEventsClientTest`, `SecurityLayerTest`).
 - **Todo el HTTP hacia Keycloak corre fuera de transacción** (el lector: arrendamiento → HTTP →
   una transacción por evento → avance de la marca; el despachador: reclamar → resolver → enviar →
   marcar). Keycloak caído solo retrasa el correo y deja la marca donde estaba.
@@ -230,7 +246,7 @@ administración: sus límites, sus recuentos y el broker apagado;
 con dobles), `MessagingLayerTest` (el JSON literal de `mto-configuration`
 y los ejemplos de cada productor, consumidor, inbox, firma y topología de las ocho fuentes con
 `ApplicationContextRunner`; y las DLQ sobre un `Channel` simulado: qué se confirma, qué se devuelve
-y en qué orden), `KeycloakEventsClientTest` (`MockRestServiceServer`),
+y en qué orden), `KeycloakEventsClientTest` (`MockRestServiceServer`; el circuito real ante los 404 y los 500, y el token con plazo contra un Keycloak mudo y uno que contesta OAuth2),
 `MailLayerTest` (GreenMail), `MapperLayerTest`, `DtoValidationTest`, `JpaEntityModelTest`,
 `RestControllerLayerTest` (`@WebMvcTest` de los cuatro controladores con la cadena real y
 `jwt()`), `GlobalExceptionHandlerTest`, `SecurityLayerTest`, `ApiAuthorizationRulesTest`
