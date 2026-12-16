@@ -83,7 +83,8 @@ respuesta es 503 `APP-503` con `Retry-After`, no un 500. El token de la cuenta d
 `KEYCLOAK_TOKEN_CONNECT_TIMEOUT` (2 s) y `KEYCLOAK_TOKEN_READ_TIMEOUT` (5 s) —el cliente de token de
 Spring Security no trae plazo— y el JWK Set con el que se validan los JWT se descarga con
 `KEYCLOAK_JWK_SET_CONNECT_TIMEOUT` (2 s) y `KEYCLOAK_JWK_SET_READ_TIMEOUT` (3 s), en vez de sus 30 s y
-30 s; un plazo a cero impide arrancar.
+30 s; un plazo a cero impide arrancar. La conexión con el broker se abre con
+`SPRING_RABBITMQ_CONNECTION_TIMEOUT` (5 s), en vez de los 60 s del cliente de RabbitMQ.
 
 Interruptores: `APP_RABBITMQ_ENABLED=false` arranca sin broker, `APP_RABBITMQ_QUEUES_TYPE=quorum`
 declara las colas de las fuentes y sus DLQ como quorum, para un RabbitMQ en clúster como en OpenShift
