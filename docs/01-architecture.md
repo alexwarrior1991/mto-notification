@@ -81,6 +81,11 @@ Reglas que mantienen honestas las capas:
     (`DATABASE_POOL_CONNECTION_TIMEOUT`, 10000 ms; Hikari espera 30 s por defecto). Agotado, o con la
     base caída, la respuesta es 503 `APP-503` con `Retry-After: 1` (`GlobalExceptionHandler`:
     `CannotCreateTransactionException` y `DataAccessResourceFailureException`), no un 500.
+  - *La conexión con el broker*: `spring.rabbitmq.connection-timeout`
+    (`SPRING_RABBITMQ_CONNECTION_TIMEOUT`, 5 s; el cliente de RabbitMQ espera 60 s por defecto a un host
+    que no enruta). El saludo AMQP de un broker que acepta la conexión y no contesta ya lo corta el
+    cliente a los 10 s. Lo esperan los contenedores de listeners al reconectar y el reproceso de una
+    DLQ, nunca una petición de la bandeja.
   - *El token de la cuenta de servicio*: el cliente de token por defecto de Spring Security no tiene
     plazo, y a un Keycloak que acepta la conexión y no contesta solo lo cortaba el `TimeLimiter` del
     circuito, a sus 15 s. `KeycloakHttpClients` (el mismo de `mto-resources`) repite el `RestClient`

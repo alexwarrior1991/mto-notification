@@ -46,6 +46,7 @@ import com.zaxxer.hikari.HikariDataSource;
 import io.micrometer.tracing.Tracer;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.amqp.rabbit.connection.CachingConnectionFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.autoconfigure.task.TaskSchedulingAutoConfiguration;
@@ -275,4 +276,17 @@ class MtoNotificationApplicationTests extends PostgreSQLTestContainer {
         assertFalse(context.getBean(DeadLetterAdminService.class).queues().enabled(), "y la administracion lo dice en vez de fallar");
         assertTrue(context.getBean(DeadLetterAdminService.class).queues().queues().isEmpty());
     }
+
+    /**
+     * The deadline of {@code spring.rabbitmq.connection-timeout} reaches the factory the broker is
+     * connected with: without it the RabbitMQ client waits 60 s for a host that does not route. No
+     * broker is needed: the factory does not connect until somebody uses it.
+     */
+    @Test
+    void aConnectionToTheBrokerIsNotWaitedForWithoutADeadline() {
+        CachingConnectionFactory factory = context.getBean(CachingConnectionFactory.class);
+
+        assertEquals(5000, factory.getRabbitConnectionFactory().getConnectionTimeout());
+    }
+
 }
