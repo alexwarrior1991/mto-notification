@@ -11,6 +11,7 @@
     "values": {
       "id": 51,
       "name": "NAT",
+      "fullName": "Netanya",
       "executionPackage": {
         "id": 5,
         "name": "EP5",
@@ -54,7 +55,7 @@
       } ]
     }
   },
-  "messageHash": "e687c5e12884e456fb46b6553b18152bcbbfc76d3014a868a121ff453820b6ae",
+  "messageHash": "b701d04f57c8a120a9a4c93c3d91a644ef38347d345915fef6a7d6751e3160d3",
   "actor": {
     "id": "6f1b1c8e-0000-4000-8000-000000000001",
     "username": "config.editor",
