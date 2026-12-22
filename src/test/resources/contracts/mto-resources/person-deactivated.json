@@ -14,6 +14,8 @@
       "lastName": "Levi",
       "fullName": "Avi Levi",
       "username": null,
+      "userId": null,
+      "userEnabled": null,
       "employeeNumber": null,
       "category": "WORKER",
       "employer": "OWN",
@@ -32,7 +34,7 @@
       "unavailable": []
     }
   },
-  "messageHash": "bf8da1532a49f3e79f318341f623e917104b44b187d42f80345b5ff9622c765a",
+  "messageHash": "096ba88050b0f522d5c786e9b844442f1c96bfb52b6d1ebec64ff8ffb0492f02",
   "actor": {
     "id": "6f1b1c8e-0000-4000-8000-000000000051",
     "username": "recursos.gestor",

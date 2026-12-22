@@ -24,11 +24,12 @@
         "code": "PER-000003",
         "fullName": "Yossi Cohen",
         "username": "equipo.jefe",
+        "userId": "6f1b1c8e-0000-4000-8000-000000000003",
         "category": "TEAM_LEADER"
       }
     }
   },
-  "messageHash": "6dea60ee0fe2e28fe6c39962f95aa9a48fe981898000ed3affa358b71c151da5",
+  "messageHash": "1b602f32b6b4d36dfa30cd7051dd0f701cfb5daa3ef11a7dfc644284db19bd4a",
   "actor": {
     "id": null,
     "username": null,

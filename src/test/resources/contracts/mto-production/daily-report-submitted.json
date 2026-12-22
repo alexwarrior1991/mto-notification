@@ -32,10 +32,22 @@
       "submittedBy": "produccion.encargado",
       "approvedBy": null,
       "rejectedBy": null,
-      "rejectionReason": null
+      "rejectionReason": null,
+      "vehicles": [
+        {
+          "vehicleId": "f0000000-0000-4000-8000-000000000007",
+          "code": "RR-07",
+          "name": "Unimog 7"
+        },
+        {
+          "vehicleId": "f0000000-0000-4000-8000-000000000002",
+          "code": "VAN-02",
+          "name": null
+        }
+      ]
     }
   },
-  "messageHash": "8316106372cf40c2f257c2dda2908a1cb57740d451166ee2663f67f761590129",
+  "messageHash": "181c4419a9b4ce44bd11ebcc0c04504be34601cb3b0b9faf4a9ee879b35dba10",
   "actor": {
     "id": "6f1b1c8e-0000-4000-8000-000000000061",
     "username": "produccion.encargado",

@@ -32,10 +32,22 @@
       "submittedBy": null,
       "approvedBy": null,
       "rejectedBy": "produccion.responsable",
-      "rejectionReason": "Faltan los macizos del poste 68-2.05 al 68-2.11"
+      "rejectionReason": "Faltan los macizos del poste 68-2.05 al 68-2.11",
+      "vehicles": [
+        {
+          "vehicleId": "f0000000-0000-4000-8000-000000000007",
+          "code": "RR-07",
+          "name": "Unimog 7"
+        },
+        {
+          "vehicleId": "f0000000-0000-4000-8000-000000000002",
+          "code": "VAN-02",
+          "name": null
+        }
+      ]
     }
   },
-  "messageHash": "ea107d2d43062e4ed21de41799a518d2c67282b6d3bf742d2a53e7aab1ab2993",
+  "messageHash": "420a291359b337037b3dfc6b2a99e201f97cfccec0053247afdb11da36ac0fd3",
   "actor": {
     "id": "6f1b1c8e-0000-4000-8000-000000000062",
     "username": "produccion.responsable",

@@ -14,6 +14,8 @@
       "lastName": "Cohen",
       "fullName": "Yossi Cohen",
       "username": "equipo.jefe",
+      "userId": "6f1b1c8e-0000-4000-8000-000000000003",
+      "userEnabled": true,
       "employeeNumber": "E-1042",
       "category": "TEAM_LEADER",
       "employer": "OWN",
@@ -25,7 +27,7 @@
       "unavailable": []
     }
   },
-  "messageHash": "a46bb0380c3119dbe60ecbd591f998d76b76ecf54ea78eb4c26aae4b9cb3b36e",
+  "messageHash": "7f81b6d387c443025e68f8948560843d330de44245a70115e867a74501b6b114",
   "actor": {
     "id": "6f1b1c8e-0000-4000-8000-000000000051",
     "username": "recursos.gestor",

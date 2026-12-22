@@ -24,11 +24,24 @@
         "id": "f0000000-0000-4000-8000-000000000007",
         "code": "RR-07"
       },
+      "vehicles": [
+        {
+          "id": "f0000000-0000-4000-8000-000000000007",
+          "code": "RR-07",
+          "main": true
+        },
+        {
+          "id": "f0000000-0000-4000-8000-000000000002",
+          "code": "VAN-02",
+          "main": false
+        }
+      ],
       "leader": {
         "personId": "c0000000-0000-4000-8000-000000000003",
         "code": "PER-000003",
         "fullName": "Yossi Cohen",
         "username": "equipo.jefe",
+        "userId": "6f1b1c8e-0000-4000-8000-000000000003",
         "category": "TEAM_LEADER"
       },
       "supervisor": {
@@ -36,6 +49,7 @@
         "code": "PER-000002",
         "fullName": "Dana Mizrahi",
         "username": "equipo.supervisor",
+        "userId": "6f1b1c8e-0000-4000-8000-000000000002",
         "category": "SUPERVISOR"
       },
       "chiefSupervisor": {
@@ -43,6 +57,7 @@
         "code": "PER-000001",
         "fullName": "Moshe Peretz",
         "username": "equipo.jefe-supervisores",
+        "userId": "6f1b1c8e-0000-4000-8000-000000000001",
         "category": "CHIEF_SUPERVISOR"
       },
       "members": [],
@@ -51,7 +66,7 @@
       "republished": false
     }
   },
-  "messageHash": "4753fce7fcafccc4515a5536d58c46e9900ba8f892415a664b9e2697cbff8d98",
+  "messageHash": "1ce65c0ce59b6908225f788e476c89b6efee03e403aaea197220f2794602581a",
   "actor": {
     "id": "6f1b1c8e-0000-4000-8000-000000000051",
     "username": "recursos.gestor",
