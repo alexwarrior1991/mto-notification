@@ -79,7 +79,9 @@ desconocidos impiden arrancar.
 | `throttle` | `window` y `key` (plantilla): un disparo por regla, clave y ventana, decidido con un upsert en `rule_throttle` |
 
 `variables` del YAML (sobrescribibles con `app.notification.rules.variables.*`) llegan a `when`
-como `vars['nombre']`.
+como `vars['nombre']`. El valor que pisa a una variable toma el tipo de la que sustituye: lo que llega
+de una variable de entorno es texto, y donde el YAML declara un número se convierte a número; si no
+lo es, la aplicación no arranca y dice qué variable.
 
 ## Notificación, audiencia y bandeja
 

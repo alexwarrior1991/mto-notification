@@ -19,6 +19,8 @@ import org.yaml.snakeyaml.constructor.SafeConstructor;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -50,10 +52,39 @@ public class YamlRuleRepository implements RuleRepository {
         this.source = resource.getDescription();
         Map<String, Object> document = load(resource);
         Map<String, Object> fileVariables = new LinkedHashMap<>(PayloadReader.of(document).map("variables"));
-        fileVariables.putAll(variableOverrides == null ? Map.of() : variableOverrides);
+        if (variableOverrides != null) {
+            variableOverrides.forEach((name, value) -> fileVariables.put(name, typedLike(name, fileVariables.get(name), value)));
+        }
         this.variables = Map.copyOf(fileVariables);
         this.rules = parseRules(document);
         LOGGER.info("Notification rules loaded from {}: {} rule(s), {} variable(s)", source, rules.size(), variables.size());
+    }
+
+    /**
+     * El valor que pisa a una variable toma el tipo de la que sustituye. Spring enlaza lo que viene de un
+     * {@code ${VARIABLE:50}} como texto, y una regla que compara con ese umbral ({@code event.eventCount >=
+     * vars['large-burst-threshold']}) fallaba al evaluarse: el motor se la saltaba y su aviso no se creaba nunca.
+     * Un texto que no es un numero donde el fichero declara uno impide arrancar, como una regla mal formada.
+     */
+    private static Object typedLike(String name, Object declared, Object override) {
+        if (!(declared instanceof Number) || !(override instanceof CharSequence text)) {
+            return override;
+        }
+        String trimmed = text.toString().trim();
+        try {
+            BigDecimal number = new BigDecimal(trimmed);
+            if (number.stripTrailingZeros().scale() > 0) {
+                return number;
+            }
+            BigInteger whole = number.toBigIntegerExact();
+            if (whole.bitLength() < Integer.SIZE) {
+                return whole.intValueExact();
+            }
+            return whole.bitLength() < Long.SIZE ? (Object) whole.longValueExact() : number;
+        } catch (NumberFormatException | ArithmeticException exception) {
+            throw new RuleDefinitionException("Rule variable '" + name + "' must be a number (the rules file declares "
+                    + declared + "), but its override is '" + text + "'", exception);
+        }
     }
 
     @Override
