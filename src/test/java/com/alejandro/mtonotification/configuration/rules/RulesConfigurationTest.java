@@ -1,15 +1,22 @@
 package com.alejandro.mtonotification.configuration.rules;
 
 import com.alejandro.mtonotification.application.exception.RuleDefinitionException;
+import com.alejandro.mtonotification.application.service.impl.RuleExpressionEvaluator;
 import com.alejandro.mtonotification.application.service.impl.YamlRuleRepository;
+import com.alejandro.mtonotification.configuration.notification.NotificationProperties;
 import com.alejandro.mtonotification.domain.model.ActivityTypes;
 import com.alejandro.mtonotification.domain.model.DeliveryChannels;
 import com.alejandro.mtonotification.domain.model.NotificationRule;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.boot.env.YamlPropertySourceLoader;
+import org.springframework.core.env.StandardEnvironment;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.Resource;
 
+import java.io.IOException;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.HashSet;
@@ -216,6 +223,61 @@ class RulesConfigurationTest {
     void propertyVariablesOverrideTheFileOnes() {
         YamlRuleRepository repository = new YamlRuleRepository(REAL_RULES, Map.<String, Object>of("large-burst-threshold", 5));
         assertEquals(5, repository.variables().get("large-burst-threshold"));
+    }
+
+    @Test
+    void aNumericVariableOverriddenAsTextIsStillANumber() {
+        // Spring enlaza `${APP_NOTIFICATION_LARGE_BURST_THRESHOLD:50}` como texto: sin convertirlo, la regla
+        // comparaba un entero con una cadena, fallaba al evaluarse y el aviso de carga grande no se creaba nunca.
+        YamlRuleRepository repository = new YamlRuleRepository(REAL_RULES, Map.<String, Object>of("large-burst-threshold", "50"));
+
+        assertEquals(50, repository.variables().get("large-burst-threshold"));
+        assertTrue(largeBurst(repository, 50));
+        assertFalse(largeBurst(repository, 49));
+
+        YamlRuleRepository blank = new YamlRuleRepository(REAL_RULES, Map.<String, Object>of("large-burst-threshold", " 75 "));
+        assertEquals(75, blank.variables().get("large-burst-threshold"), "con espacios alrededor");
+        YamlRuleRepository decimal = new YamlRuleRepository(REAL_RULES, Map.<String, Object>of("large-adjustment-threshold", "250.5"));
+        assertEquals(new BigDecimal("250.5"), decimal.variables().get("large-adjustment-threshold"), "cualquier variable numerica, tambien con decimales");
+        YamlRuleRepository text = new YamlRuleRepository(REAL_RULES, Map.<String, Object>of("users-service-client-id", "42"));
+        assertEquals("42", text.variables().get("users-service-client-id"), "una variable de texto sigue siendo texto");
+        YamlRuleRepository unknown = new YamlRuleRepository(REAL_RULES, Map.<String, Object>of("only-in-properties", "7"));
+        assertEquals("7", unknown.variables().get("only-in-properties"), "lo que el fichero no declara llega como venga");
+    }
+
+    @Test
+    void theThresholdOfApplicationYamlReachesTheRuleAsANumber() throws IOException {
+        // Como en un despliegue: las variables enlazadas desde el application.yaml real, con su ${...:50}.
+        StandardEnvironment environment = new StandardEnvironment();
+        new YamlPropertySourceLoader().load("application", new ClassPathResource("application.yaml"))
+                .forEach(environment.getPropertySources()::addLast);
+        NotificationProperties.Rules rules = Binder.get(environment)
+                .bind("app.notification.rules", NotificationProperties.Rules.class).get();
+        assertTrue(rules.variables().containsKey("large-burst-threshold"), "application.yaml sigue pisando el umbral");
+
+        YamlRuleRepository repository = new YamlRuleRepository(REAL_RULES, rules.variables());
+
+        assertEquals(50, repository.variables().get("large-burst-threshold"));
+        assertTrue(largeBurst(repository, 50));
+        assertFalse(largeBurst(repository, 49));
+    }
+
+    @Test
+    void aNumericVariableThatIsNotANumberStopsTheStartup() {
+        RuleDefinitionException failure = assertThrows(RuleDefinitionException.class,
+                () -> new YamlRuleRepository(REAL_RULES, Map.<String, Object>of("large-burst-threshold", "cincuenta")));
+        assertTrue(failure.getMessage().contains("large-burst-threshold"), failure.getMessage());
+        assertTrue(failure.getMessage().contains("cincuenta"), failure.getMessage());
+        assertThrows(RuleDefinitionException.class,
+                () -> new YamlRuleRepository(REAL_RULES, Map.<String, Object>of("large-burst-threshold", "")));
+    }
+
+    private static boolean largeBurst(YamlRuleRepository repository, int eventCount) {
+        NotificationRule rule = repository.rules().stream().filter(candidate -> candidate.key().equals("configuration-large-burst")).findFirst().orElseThrow();
+        return new RuleExpressionEvaluator().condition(rule.when(), Map.of(
+                RuleExpressionEvaluator.EVENT, Map.of("eventCount", eventCount),
+                RuleExpressionEvaluator.PAYLOAD, Map.of(),
+                RuleExpressionEvaluator.VARS, repository.variables()));
     }
 
     @Test
